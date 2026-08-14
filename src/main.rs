@@ -2,11 +2,12 @@
 mod app;
 mod ui;
 mod io;
+mod render;
 
 use glium::{Surface, winit};
 
 use crate::app::AppState;
-use crate::io;
+
 
 fn main() {
     let event_loop = winit::event_loop::EventLoop::builder()

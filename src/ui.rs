@@ -1,5 +1,6 @@
 use crate::app::AppState;
-use crate::io
+use crate::io::{self, FileReader};
+
 
 pub fn draw(ctx: &egui::Context, state: &mut AppState){
     menu_bar(ctx, state);
@@ -8,33 +9,68 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState){
 }
 
 
-pub fn menu_bar(ctx: &egui::Context, state: &mut AppState){
-    egui::TopBottomPanel::top("menu_bar").show(ctx, |ui|{
-        egui::MenuBar::new().ui(ui, |ui|{
+pub fn menu_bar(ctx: &egui::Context, state: &mut AppState) {
+    egui::TopBottomPanel::top("menu_bar").show(ctx, |ui| {
+        egui::MenuBar::new().ui(ui, |ui| {
+
+            // File
             ui.menu_button("File", |ui| {
-                if ui.button("Open").clicked(){
-                    println!("Open file");
+                if ui.button("Open").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter(
+                            "Molecule files",
+                            &["xyz", "pdb", "molden"],
+                        )
+                        .pick_file()
+                    {
+                        println!("Selected: {:?}", path);
+
+                        match FileReader::read(&path) {
+                            Ok(molecule) => {
+                                state.molecule = Some(molecule);
+                            }
+
+                            Err(err) => {
+                                eprintln!(
+                                    "Error while loading molecule: {err}"
+                                );
+                            }
+                        }
+                    }
+
                     ui.close();
                 }
-                if ui.button("Save").clicked(){
+
+                if ui.button("Save").clicked() {
                     println!("Save file");
                     ui.close();
                 }
+            });
 
-                ui.menu_button("View", |ui|{
-                    ui.checkbox(&mut state.show_atoms, "Atoms");
-                    ui.checkbox(&mut state.show_bonds, "Bonds");
-                });
+            // View
+            ui.menu_button("View", |ui| {
+                ui.checkbox(
+                    &mut state.show_atoms,
+                    "Atoms",
+                );
 
-                ui.menu_button("Render", |ui|{
-                    if ui.button("Reset camera").clicked(){
-                        println!("Reset camera");
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Help", |ui|{
-                    ui.label("God help up");
-                });
+                ui.checkbox(
+                    &mut state.show_bonds,
+                    "Bonds",
+                );
+            });
+
+            // Render
+            ui.menu_button("Render", |ui| {
+                if ui.button("Reset camera").clicked() {
+                    println!("Reset camera");
+                    ui.close();
+                }
+            });
+
+            // help
+            ui.menu_button("Help", |ui| {
+                ui.label("God help us");
             });
         });
     });
@@ -74,15 +110,18 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
             ui.separator();
 
             ui.heading("Trajectory");
-
-            if state.n_frames > 1 {
+            let n_frames = state
+                .molecule
+                .as_ref()
+                .map_or(0, |molecule| molecule.frames);
+            if n_frames > 1 {
                 ui.add(
                     egui::Slider::new(
                         &mut state.current_frame,
-                        0..=state.n_frames - 1,
+                        0..=n_frames - 1,
                     ).text("Frame")
                 );
-            } else if state.n_frames == 0 {
+            } else if n_frames == 0 {
                 ui.label("Single structure");
             } else {
                 ui.label("No structure");
@@ -92,11 +131,16 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
 
 
 pub fn status_bar(ctx: &egui::Context, state: &mut AppState){
+    let n_frames = state
+        .molecule
+        .as_ref()
+        .map_or(0, |molecule| molecule.frames);
+
     egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
         ui.horizontal(|ui| {
             ui.label(format!(
-                    "Frame {} / {}", state.current_frame + 1,
-                    state.n_frames
+                    "Frame {} / {}", state.current_frame,
+                    n_frames - 1
             ));
         });
         ui.separator();
