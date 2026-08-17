@@ -7,6 +7,7 @@ mod render;
 use glium::{Surface, winit};
 
 use crate::app::AppState;
+use crate::render::Renderer;
 
 
 fn main() {
@@ -27,7 +28,9 @@ fn main() {
     );
 
     let mut app_state = AppState::default();
-
+    
+    // create renderer
+    let renderer = Renderer::new(&display);
     // main loop
     let _ = event_loop.run(move |event, window_target| {
         match event {
@@ -46,10 +49,29 @@ fn main() {
                         egui_renderer.run(&window, |ctx| {
                             ui::draw(ctx, &mut app_state);
                         });
+                        if let Some(molecule) = &app_state.molecule {
+                            for position in &molecule.positions{
+                                println!("{:?}", position);
+                            }
+                        }
 
                         let mut frame = display.draw();
 
-                        frame.clear_color(0.2, 0.2, 0.3, 1.0);
+                        frame.clear_color_and_depth(
+                            (0.2, 0.2, 0.3, 1.0),
+                            1.0,
+                            );
+                        if let Some(molecule) = &app_state.molecule {
+                            if app_state.show_atoms {
+                                renderer.draw_molecule(
+                                    &display,
+                                    &mut frame,
+                                    molecule,
+                                    app_state.current_frame,
+                                    app_state.atom_scale
+                                );
+                            }
+                        }
 
                         egui_renderer.paint(&display, &mut frame);
                         frame.finish().unwrap();

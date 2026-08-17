@@ -121,7 +121,7 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                         0..=n_frames - 1,
                     ).text("Frame")
                 );
-            } else if n_frames == 0 {
+            } else if n_frames == 1 {
                 ui.label("Single structure");
             } else {
                 ui.label("No structure");
@@ -140,7 +140,7 @@ pub fn status_bar(ctx: &egui::Context, state: &mut AppState){
         ui.horizontal(|ui| {
             ui.label(format!(
                     "Frame {} / {}", state.current_frame,
-                    n_frames - 1
+                    n_frames
             ));
         });
         ui.separator();
