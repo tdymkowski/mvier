@@ -3,10 +3,11 @@ mod app;
 mod ui;
 mod io;
 mod render;
+mod orbitals;
 
-use glium::{Surface, winit};
+use glium::{Surface, framebuffer, winit};
 
-use crate::app::AppState;
+use crate::app::{AppState, Camera, CameraController};
 use crate::render::Renderer;
 
 
@@ -17,7 +18,7 @@ fn main() {
 
     let (window, display) =
         glium::backend::glutin::SimpleWindowBuilder::new()
-            .with_title("mvier")
+            .with_title("mvieR")
             .with_inner_size(1000, 800)
             .build(&event_loop);
     let mut egui_renderer = egui_glium::EguiGlium::new(
@@ -31,6 +32,17 @@ fn main() {
     
     // create renderer
     let renderer = Renderer::new(&display);
+    // create camera
+    let mut camera = Camera {
+        target: glam::Vec3::ZERO,
+        distance: 15.,
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let mut camera_controller = CameraController{
+        rotating: false,
+        last_cursor: None,
+    };
     // main loop
     let _ = event_loop.run(move |event, window_target| {
         match event {
@@ -40,20 +52,70 @@ fn main() {
                     window.request_redraw();
                 }
                 match event {
+                    winit::event::WindowEvent::Resized(size) => {
+                        if size.width > 0 && size.height > 0 {
+                            display.resize((size.width, size.height));
+                        }
+                        window.request_redraw();
+                    }
+                    winit::event::WindowEvent::MouseInput {
+                        state,
+                        button: winit::event::MouseButton::Left,
+                        ..
+                    } => {
+                            camera_controller.rotating = state == winit::event::ElementState::Pressed;
+                        }
+                    winit::event::WindowEvent::CursorMoved { position, .. } => {
+                        if let Some((last_x, last_y)) = camera_controller.last_cursor {
+                            if camera_controller.rotating {
+                                let dx = position.x - last_x;
+                                let dy = position.y - last_y;
+
+                                let sensivity = 0.005;
+
+                                camera.yaw -= dx as f32 * sensivity;
+                                camera.pitch -= dy as f32 * sensivity;
+
+                                camera.pitch = camera.pitch.clamp(
+                                    -std::f32::consts::FRAC_PI_2 + 0.01,
+                                    std::f32::consts::FRAC_PI_2 - 0.01,
+                                );
+                                window.request_redraw();
+                            }
+                        }
+                        camera_controller.last_cursor = Some((position.x, position.y));
+                    }
+
                     winit::event::WindowEvent::CloseRequested => {
                         window_target.exit();
                     }
                     winit::event::WindowEvent::RedrawRequested => {
 
                         // build UI
+                        let mut render_rect = egui::Rect::NOTHING;
                         egui_renderer.run(&window, |ctx| {
-                            ui::draw(ctx, &mut app_state);
+                            render_rect = ui::draw(ctx, &mut app_state);
                         });
                         if let Some(molecule) = &app_state.molecule {
                             for position in &molecule.positions{
                                 println!("{:?}", position);
                             }
                         }
+                        let scale_factor = window.scale_factor() as f32;
+                        let left = (render_rect.left() * scale_factor) as u32;
+                        let top = (render_rect.top() * scale_factor) as u32;
+                        let width = (render_rect.width() * scale_factor) as u32;
+                        let height = (render_rect.height() * scale_factor) as u32;
+                        
+                        let framebuffer_size = display.get_framebuffer_dimensions();
+                        let bottom = framebuffer_size.1.saturating_sub(top).saturating_sub(height);
+
+                        let viewport = glium::Rect {
+                            left,
+                            bottom,
+                            width,
+                            height,
+                        };
 
                         let mut frame = display.draw();
 
@@ -68,7 +130,9 @@ fn main() {
                                     &mut frame,
                                     molecule,
                                     app_state.current_frame,
-                                    app_state.atom_scale
+                                    app_state.atom_scale,
+                                    viewport,
+                                    &camera,
                                 );
                             }
                         }

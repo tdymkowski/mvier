@@ -7,6 +7,7 @@ use glium::{
     implement_vertex,
     uniform,
 };
+use crate::app::Camera;
 use crate::io::Molecule;
 
 const VERTEX_SHADER: &str = r#"
@@ -155,6 +156,8 @@ impl Renderer {
         molecule: &Molecule,
         current_frame: usize,
         atoms_scale: f32,
+        viewport: glium::Rect,
+        camera: &Camera,
     ){
         let Some(positions) = molecule.positions.get(current_frame) else { return ;};
         let center = positions.iter()
@@ -180,12 +183,8 @@ impl Renderer {
             .collect();
         let instance_buffer = glium::VertexBuffer::new(display, &instances).unwrap();
         let model = glam::Mat4::IDENTITY;
-        let view = glam::Mat4::look_at_rh(
-            glam::Vec3::new(0., 0., 15.),
-            glam::Vec3::ZERO,
-            glam::Vec3::Y,
-        );
-        let aspect = 1000.0 / 800.;
+        let view = camera.view_matrix();
+        let aspect = viewport.width as f32 / viewport.height as f32;
 
         let projection = glam::Mat4::perspective_rh_gl(
             45.0_f32.to_radians(),
@@ -203,6 +202,8 @@ impl Renderer {
 
     
     let params = glium::DrawParameters {
+        viewport: Some(viewport),
+        scissor: Some(viewport),
         depth: glium::Depth {
             test: glium::DepthTest::IfLess,
             write: true,

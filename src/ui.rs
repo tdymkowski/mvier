@@ -2,10 +2,16 @@ use crate::app::AppState;
 use crate::io::{self, DirReader, FileReader};
 
 
-pub fn draw(ctx: &egui::Context, state: &mut AppState){
+pub fn draw(ctx: &egui::Context, state: &mut AppState) -> egui::Rect{
     menu_bar(ctx, state);
     side_panel(ctx, state);
     status_bar(ctx, state);
+    let central = egui::CentralPanel::default()
+        .frame(
+            egui::Frame::NONE
+        )
+        .show(ctx, |_ui| {});
+    central.response.rect
 }
 
 
@@ -72,6 +78,10 @@ pub fn menu_bar(ctx: &egui::Context, state: &mut AppState) {
                     &mut state.show_bonds,
                     "Bonds",
                 );
+                ui.checkbox(
+                    &mut state.show_orbitals,
+                    "Orbitals",
+                );
             });
 
             // Render
@@ -102,6 +112,7 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
 
             ui.checkbox(&mut state.show_atoms, "Atoms");
             ui.checkbox(&mut state.show_bonds, "Bonds");
+            ui.checkbox(&mut state.show_orbitals, "Orbitlas");
 
             ui.separator();
             
