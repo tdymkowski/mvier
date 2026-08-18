@@ -1,43 +1,62 @@
-use glam;
+use crate::io::{BasisFunction, MolecularOrbital, Primitive};
 
-fn angular(
-    xyz: glam::Vec3,
-    l: i32,
-    m: i32,
-    cart: Option<bool>,
-) -> f32 {
-    if cart.unwrap_or(false) {
-        let value = 8 + (m + l) + 1;
 
-        let mut ly =
-            (((value as f32).sqrt() - 1.0) / 2.0).floor() as i32;
+fn radial(
+    xyz: glam::DVec3,
+    primitives: &[Primitive],
+) -> f64 {
+    let r2 = xyz.length_squared();
 
-        let lz = m + l - ly * (ly + 1) / 2;
-        let lx = l - ly;
-
-        ly -= lz;
-
-        assert!(lx >= 0);
-        assert!(ly >= 0);
-        assert!(lz >= 0);
-
-        let base = 2.0_f32.powi(l).sqrt();
-
-        base
-            * xyz.x.powi(lx)
-            * xyz.y.powi(ly)
-            * xyz.z.powi(lz)
-    } else {
-        0.0
-    }
+    primitives
+        .iter()
+        .map(|p| {
+            p.coefficient * (-p.exponent * r2).exp()
+        })
+        .sum()
 }
 
-pub fn evaluate_aos(){
-    return;
+fn angular_cartesian(
+    xyz: glam::DVec3,
+    lx: i32,
+    ly: i32,
+    lz: i32,
+) ->f64 {
+    xyz.powi(lx) * xyz.powi(ly) * xyz.powi(lz)
 }
 
-pub fn evalute_mos(){
-    return;
+fn evaluate_ao(
+    point: glam::DVec3,
+    center_position: glam::DVec3,
+    bf: &BasisFunction,
+    lx: i32,
+    ly: i32,
+    lz: i32,
+) -> f64{
+    let xyz = point - center_position;
+    let r = radial(xyz, &bf.primitives);
+    let a = angular_cartesian(xyz, lx, ly, lz);
+    a * r
 }
 
-
+//fn evaluate_mo(
+//    point: glam::DVec3,
+//    orbital: &MolecularOrbital,
+//    basis: &[BasisFunction],
+//    atom_positions: &[glam::Vec3],
+//) -> f64{
+//    orbital
+//        .coefficients
+//        .iter()
+//        .zip(basis.iter())
+//        .map(|coeff, bf| {
+//            let center = atom_positions[bf.center].as_dvec3();
+//            let (lx, ly, lz) = 
+//                cartesian_powers(bf.l, bf.m);
+//            coeff * evaluate_ao(point, center_position, bf, lx, ly, lz)
+//        })
+//    .sum()
+//}
+//
+//fn cartesian_powers(l, m){
+//   return (1., 1., 1.);
+//}

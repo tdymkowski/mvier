@@ -3,7 +3,7 @@ mod app;
 mod ui;
 mod io;
 mod render;
-mod orbitals;
+//mod orbitals;
 
 use glium::{Surface, framebuffer, winit};
 
@@ -42,8 +42,10 @@ fn main() {
     let mut camera_controller = CameraController{
         rotating: false,
         last_cursor: None,
+        cursor: None,
     };
     // main loop
+    let mut render_rect = egui::Rect::NOTHING;
     let _ = event_loop.run(move |event, window_target| {
         match event {
             winit::event::Event::WindowEvent { event, window_id } if window_id == window.id() => {
@@ -63,9 +65,23 @@ fn main() {
                         button: winit::event::MouseButton::Left,
                         ..
                     } => {
-                            camera_controller.rotating = state == winit::event::ElementState::Pressed;
+                        if let Some((x, y)) = camera_controller.cursor {
+                            let scale = window.scale_factor();
+
+                            let x = x / scale;
+                            let y = y / scale;
+
+                            let inside = 
+                                x >= render_rect.left() as f64 &&
+                                x <= render_rect.right() as f64 &&
+                                y >= render_rect.top() as f64 &&
+                                y <= render_rect.bottom() as f64;
+
+                            camera_controller.rotating = inside && state == winit::event::ElementState::Pressed;
                         }
+                    }
                     winit::event::WindowEvent::CursorMoved { position, .. } => {
+                        camera_controller.cursor = Some((position.x, position.y));
                         if let Some((last_x, last_y)) = camera_controller.last_cursor {
                             if camera_controller.rotating {
                                 let dx = position.x - last_x;
@@ -85,6 +101,17 @@ fn main() {
                         }
                         camera_controller.last_cursor = Some((position.x, position.y));
                     }
+                    winit::event::WindowEvent::MouseWheel { delta, ..} => {
+                        let scroll = match delta {
+                            winit::event::MouseScrollDelta::LineDelta(_, y) => y,
+                            winit::event::MouseScrollDelta::PixelDelta(pos) => {
+                                pos.y as f32 * 0.01
+                            }
+                        };
+                        camera.distance -= scroll;
+                        camera.distance = camera.distance.clamp(1., 100.);
+                        window.request_redraw();
+                    }
 
                     winit::event::WindowEvent::CloseRequested => {
                         window_target.exit();
@@ -92,15 +119,16 @@ fn main() {
                     winit::event::WindowEvent::RedrawRequested => {
 
                         // build UI
-                        let mut render_rect = egui::Rect::NOTHING;
                         egui_renderer.run(&window, |ctx| {
                             render_rect = ui::draw(ctx, &mut app_state);
                         });
-                        if let Some(molecule) = &app_state.molecule {
-                            for position in &molecule.positions{
-                                println!("{:?}", position);
-                            }
-                        }
+ //                       if let Some(molecule) = &app_state.molecule {
+ //                           for frame in &molecule.positions{
+ //                               for p in &frame.iter() {
+ //                                   println!("{} {} {}", p[0], p[1], p[2]);
+ //                               }
+ //                           }
+ //                       }
                         let scale_factor = window.scale_factor() as f32;
                         let left = (render_rect.left() * scale_factor) as u32;
                         let top = (render_rect.top() * scale_factor) as u32;

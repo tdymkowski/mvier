@@ -1,5 +1,5 @@
 use core::f32;
-use std::{fs::{self, File}, io::{self, BufRead}, path::PathBuf};
+use std::{fs::{self, File}, io::{self, BufRead}, path::PathBuf, primitive};
 use std::path::Path;
 
 use glium::{RawUniformValue::Vec3, program::OutputPrimitives::Lines};
@@ -48,11 +48,22 @@ impl DirReader {
 
         let mut positions: Vec<Vec<glam::Vec3>> = Vec::new();
         let mut elements: Vec<String> = Vec::new();
+        let mut all_basis = Vec::new();
+        let mut all_orbitals = Vec::new();
 
         for (i, filepath) in files.iter().enumerate() {
             let file = hdf5::File::open(filepath)
                 .map_err(|e| e.to_string())?;
+            
+            println!("Reading basis set...");
+            let basis = read_basis(&file)?;
+            println!("Reading orbitals...");
+            let orbitals = read_orbitlas(&file, 
+                basis.len())?;
+            all_basis.push(basis);
+            all_orbitals.push(orbitals);
 
+            println!("Reading coordinates...");
             let coordinates = file
                 .dataset("CENTER_COORDINATES")
                 .map_err(|e| e.to_string())?
@@ -91,14 +102,125 @@ impl DirReader {
 
         let frames = positions.len();
         let natoms = positions[0].len();
-
+        println!("Molecule loaded.");
         Ok(Molecule {
             natoms: natoms,
             positions: positions,
             elements: elements,
             nframes: frames,
+            basis: Some(all_basis),
+            orbitals: Some(all_orbitals),
         })
     }
+}
+
+
+fn read_basis(file: &hdf5::File) -> Result<Vec<BasisFunction>, String> {
+    let primitives_raw = file
+        .dataset("PRIMITIVES")
+        .map_err(|e| e.to_string())?
+        .read_2d::<f64>()
+        .map_err(|e| e.to_string())?;
+    
+    let primitives_ids = file
+        .dataset("PRIMITIVE_IDS")
+        .map_err(|e| e.to_string())?
+        .read_2d::<i32>()
+        .map_err(|e| e.to_string())?;
+    
+    let basis_ids = file
+        .dataset("BASIS_FUNCTION_IDS")
+        .map_err(|e| e.to_string())?
+        .read_2d::<i32>()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(primitives_raw.nrows(), primitives_ids.nrows());
+
+    let mut basis = Vec::new();
+
+    for bf in basis_ids.rows() {
+        let center = bf[0];
+        let shell = bf[1];
+        let l_raw = bf[2];
+        let m = bf[3];
+
+        let l = l_raw.abs();
+
+        let mut primitives = Vec::new();
+
+        for (prim_id, prim) in primitives_ids
+            .rows()
+            .into_iter()
+            .zip(primitives_raw.rows()){
+                let prim_center = prim_id[0];
+                let prim_l = prim_id[1];
+                let prim_shell = prim_id[2];
+
+                if prim_center == center && prim_l == l && prim_shell == shell {
+                    primitives.push(
+                        Primitive {
+                            exponent: prim[0],
+                            coefficient: prim[1],
+                    });
+                }
+
+        }
+        basis.push(BasisFunction {
+            center: (center - 1) as usize,
+            shell: (shell - 1) as usize,
+            l: l_raw,
+            m: m,
+            primitives: primitives,
+        });
+    }
+    Ok(basis)
+}
+
+fn read_orbitlas(
+    file: &hdf5::File,
+    nbas: usize,
+) -> Result<Vec<MolecularOrbital>, String>{
+    let energies = file
+        .dataset("MO_ENERGIES")
+        .map_err(|e| e.to_string())?
+        .read_1d::<f64>()
+        .map_err(|e| e.to_string())?;
+    
+    let occupations = file
+        .dataset("MO_OCCUPATIONS")
+        .map_err(|e| e.to_string())?
+        .read_1d::<f64>()
+        .map_err(|e| e.to_string())?;
+    
+    let coeffs = file
+        .dataset("MO_VECTORS")
+        .map_err(|e| e.to_string())?
+        .read_1d::<f64>()
+        .map_err(|e| e.to_string())?
+        .to_vec();
+    let nmo = energies.len();
+
+    if coeffs.len() != nmo * nbas {
+        return Err(format!(
+                "Unexpected MO_VECTOR size: {}, expected {}x{}={}",
+                coeffs.len(),
+                nmo,
+                nbas,
+                nmo * nbas,
+        ));
+    }
+    let mut orbitlas = Vec::with_capacity(nmo);
+
+    for i in 0..nmo {
+        let start = i * nbas;
+        let end = start + nbas;
+
+        orbitlas.push(MolecularOrbital{
+            energy: energies[i],
+            occupation: occupations[i],
+            coefficients: coeffs[start..end].to_vec(),
+        });
+    }
+    Ok(orbitlas)
 }
 
 
@@ -236,6 +358,8 @@ fn read_xyz(contents: &str) -> Result<Molecule, String> {
         elements,
         positions: frames,
         nframes: nfrmaes,
+        basis: None,
+        orbitals: None,
     })
 }
 
@@ -245,27 +369,30 @@ pub struct Molecule {
     pub positions: Vec<Vec<glam::Vec3>>,
     pub elements: std::vec::Vec<String>,
     pub nframes: usize,
+
+    pub basis: Option<Vec<Vec<BasisFunction>>>,
+    pub orbitals: Option<Vec<Vec<MolecularOrbital>>>,
 }
 
 
 pub struct Primitive {
-    exponent: f64,
-    coefficient: f64,
+    pub exponent: f64,
+    pub coefficient: f64,
 }
 
 
 pub struct BasisFunction {
-    center: usize,
-    shell: usize,
-    l: i32,
-    m: i32,
-    primitives: Vec<Primitive>,
+    pub center: usize,
+    pub shell: usize,
+    pub l: i32,
+    pub m: i32,
+    pub primitives: Vec<Primitive>,
 }
 
 
-pub struct MolecularOrbitlal {
-    energy: f64,
-    occupation: f64,
-    coefficients: Vec<f64>,
+pub struct MolecularOrbital {
+    pub energy: f64,
+    pub occupation: f64,
+    pub coefficients: Vec<f64>,
 }
 

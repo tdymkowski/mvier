@@ -26,6 +26,7 @@ impl Camera {
 pub struct CameraController {
     pub rotating: bool,
     pub last_cursor: Option<(f64, f64)>,
+    pub cursor: Option<(f64, f64)>,
 }
 
 
