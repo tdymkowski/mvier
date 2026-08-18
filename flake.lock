@@ -16,9 +16,26 @@
         "type": "github"
       }
     },
+    "nixpkgs-hdf5": {
+      "locked": {
+        "lastModified": 1688392541,
+        "narHash": "sha256-lHrKvEkCPTUO+7tPfjIcb7Trk6k31rz18vkyqmkeJfY=",
+        "ref": "nixos-22.11",
+        "rev": "ea4c80b39be4c09702b0cb3b42eab59e2ba4f24b",
+        "revCount": 433406,
+        "type": "git",
+        "url": "https://github.com/NixOS/nixpkgs"
+      },
+      "original": {
+        "ref": "nixos-22.11",
+        "type": "git",
+        "url": "https://github.com/NixOS/nixpkgs"
+      }
+    },
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
+        "nixpkgs-hdf5": "nixpkgs-hdf5",
         "systems": "systems"
       }
     },

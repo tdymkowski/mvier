@@ -1,5 +1,5 @@
 use crate::app::AppState;
-use crate::io::{self, FileReader};
+use crate::io::{self, DirReader, FileReader};
 
 
 pub fn draw(ctx: &egui::Context, state: &mut AppState){
@@ -39,6 +39,20 @@ pub fn menu_bar(ctx: &egui::Context, state: &mut AppState) {
                     }
 
                     ui.close();
+                }
+                if ui.button("Open HDF directory").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .pick_folder() {
+                            println!("Selected {:?}", path);
+                            match DirReader::read_hdf_directory(&path) {
+                                Ok(molecule) => {
+                                    state.molecule = Some(molecule);
+                                    }
+                                Err(err) => {
+                                    eprintln!("Error while loading data: {err}");
+                                }
+                        }
+                    }
                 }
 
                 if ui.button("Save").clicked() {
@@ -113,7 +127,7 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
             let n_frames = state
                 .molecule
                 .as_ref()
-                .map_or(0, |molecule| molecule.frames);
+                .map_or(0, |molecule| molecule.nframes);
             if n_frames > 1 {
                 ui.add(
                     egui::Slider::new(
@@ -134,7 +148,7 @@ pub fn status_bar(ctx: &egui::Context, state: &mut AppState){
     let n_frames = state
         .molecule
         .as_ref()
-        .map_or(0, |molecule| molecule.frames);
+        .map_or(0, |molecule| molecule.nframes);
 
     egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
         ui.horizontal(|ui| {
