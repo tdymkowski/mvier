@@ -34,6 +34,7 @@ pub struct AppState {
     pub show_atoms: bool,
     pub show_bonds: bool,
     pub show_orbitals: bool,
+//    pub orbital_isovalue: f32;
     pub atom_scale: f32,
     pub bond_scale: f32,
     pub current_frame: usize,

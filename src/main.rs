@@ -3,12 +3,13 @@ mod app;
 mod ui;
 mod io;
 mod render;
-//mod orbitals;
+mod orbitals;
 
 use glium::{Surface, framebuffer, winit};
 
 use crate::app::{AppState, Camera, CameraController};
 use crate::render::Renderer;
+use crate::orbitals::evaluate_mo;
 
 
 fn main() {
@@ -152,6 +153,41 @@ fn main() {
                             1.0,
                             );
                         if let Some(molecule) = &app_state.molecule {
+                            if let (Some(basis), Some(orbitals)) = 
+                                (&molecule.basis, &molecule.orbitals) {
+                                    let frame = app_state.current_frame;
+                                    let orbital_idx = 30;
+                                    let point = glam::DVec3::new(1., 0., 0.);
+                                    match orbitals::build_orbital_grid(
+                                        molecule,
+                                        0,
+                                        30,
+                                        50,
+                                        50,
+                                        50,
+                                        3.0,
+                                    ) {
+                                        Ok(field) => {
+                                            println!("origin = {:?}", field.origin);
+                                            println!("step = {:?}", field.step);
+                                            println!("n= {}, {}, {}", field.nx, field.ny, field.nz);
+        
+                                            let min = field.values.iter().cloned().fold(f64::INFINITY, f64::min);
+                                            let max = field.values.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+                                            
+                                            println!("orbital min = {min}");
+                                            println!("orbital max = {max}");
+                                            let positive = field.values.iter().filter(|&&v| v > 0.005).count();
+                                            let negative = field.values.iter().filter(|&&v| v < -0.005).count();
+                                            
+                                            println!("positive voxels: {positive}");
+                                            println!("negative voxels: {negative}");
+                                        }
+                                        Err(err) => {
+                                            eprintln!("Could not calc orb: {err}");
+                                        }
+                                }
+                            }
                             if app_state.show_atoms {
                                 renderer.draw_molecule(
                                     &display,
