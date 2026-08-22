@@ -5,7 +5,7 @@ use glium::{
     Surface,
     VertexBuffer,
     implement_vertex,
-    uniform,
+    uniform, uniforms,
 };
 use crate::app::Camera;
 use crate::io::Molecule;
@@ -59,6 +59,57 @@ const FRAGMENT_SHADER: &str = r#"
     }
 "#;
 
+const ORBITAL_VERTEX_SHADER: &str = r"
+#version 140
+
+in vec3 position;
+in vec3 normal;
+
+out vec3 v_normal;
+
+uniform mat4 model;
+uniform mat4 view;
+uniform mat4 projection;
+
+void main() {
+    v_normal = mat3(model) * normal;
+
+    gl_Position =
+        projection
+        * view
+        * model
+        * vec4(position, 1.0);
+}";
+
+
+const ORBITAL_FRAGMENT_SHADER: &str = r"
+#version 140
+
+in vec3 v_normal;
+
+out vec4 color;
+
+uniform vec3 surface_color;
+
+void main() {
+    vec3 n = normalize(v_normal);
+
+    vec3 light_dir =
+        normalize(vec3(0.4, 0.6, 1.0));
+
+    float diffuse =
+        max(dot(n, light_dir), 0.0);
+
+    float lighting =
+        0.25 + 0.75 * diffuse;
+
+    color = vec4(
+        surface_color * lighting,
+        0.65
+    );
+}";
+
+
 #[derive(Copy, Clone)]
 pub struct SphereVertex {
     position: [f32; 3],
@@ -66,6 +117,14 @@ pub struct SphereVertex {
 }
 
 glium::implement_vertex!(SphereVertex, position, normal);
+
+#[derive(Copy, Clone)]
+pub struct OrbitalVertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+}
+
+glium::implement_vertex!(OrbitalVertex, position, normal);
 
 #[derive(Copy, Clone)]
 pub struct AtomInstance {
@@ -120,6 +179,7 @@ fn generate_sphere_mesh(
 
 pub struct Renderer {
     atom_program: glium::Program,
+    orbital_program: glium::Program,
     sphere_vertices: glium::VertexBuffer<SphereVertex>,
     sphere_indices: glium::IndexBuffer<u32>,
 }
@@ -142,8 +202,14 @@ impl Renderer {
             FRAGMENT_SHADER,
             None,
         ).unwrap();
+        let orbital_program = glium::Program::from_source(
+            display,
+            ORBITAL_VERTEX_SHADER,
+            ORBITAL_FRAGMENT_SHADER,
+            None).unwrap();
         Self {
             atom_program,
+            orbital_program,
             sphere_vertices,
             sphere_indices,
         }
@@ -225,6 +291,67 @@ impl Renderer {
         &params,
     ).unwrap();
     }
+    pub fn draw_orbital_mesh(
+        &self,
+        display: &glium::Display<glium::glutin::surface::WindowSurface>,
+        frame: &mut glium::Frame,
+        mesh: &marching_cubes::Mesh,
+        camera: &Camera,
+        viewport: glium::Rect,
+        color: [f32; 3],
+    ){
+        let (vertices, indices) = mesh_to_glium(mesh);
+
+        if vertices.is_empty(){
+            return;
+        }
+
+        let vertex_buffer = glium::VertexBuffer::new(display, &vertices).unwrap();
+
+        let index_buffer = glium::IndexBuffer::new(
+            display,
+            glium::index::PrimitiveType::TrianglesList,
+            &indices,
+        ).unwrap();
+
+        let model = glam::Mat4::IDENTITY;
+        let view = camera.view_matrix();
+
+        let aspect = viewport.width as f32 / viewport.height as f32;
+
+        let projection = glam::Mat4::perspective_rh_gl(
+            45.0_f32, aspect, 0.1, 100.0);
+        
+        let uniforms = glium::uniform! {
+            model: model.to_cols_array_2d(),
+            view: view.to_cols_array_2d(),
+            projection: projection.to_cols_array_2d(),
+            surface_color: color,
+        };
+        
+        let params = glium::DrawParameters {
+            viewport: Some(viewport),
+            scissor: Some(viewport),
+
+            depth: glium::Depth{
+                test: glium::DepthTest::IfLess,
+                write: true,
+                ..Default::default()
+            },
+            backface_culling: glium::BackfaceCullingMode::CullCounterClockwise,
+            ..Default::default()
+        };
+
+        frame.draw(
+            &vertex_buffer,
+            &index_buffer,
+            &self.orbital_program,
+            &uniforms,
+            &params,
+        ).unwrap();
+
+
+    }
 }
 
 fn atom_style(element: &str) -> (f32, [f32; 3]){
@@ -234,6 +361,59 @@ fn atom_style(element: &str) -> (f32, [f32; 3]){
         "O" => (0.3, [0.9, 0.1, 0.1]),
         _ => (0.35, [0.7, 0.7, 0.7]),
     }
+}
+
+
+fn mesh_to_glium(
+    mesh: &marching_cubes::Mesh,
+) -> (Vec<OrbitalVertex>, Vec<u32>){
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+
+    for (tri_idx, tri) in mesh.tris.iter().enumerate(){
+        let a = mesh.vertices[tri[0]];
+        let b = mesh.vertices[tri[1]];
+        let c = mesh.vertices[tri[2]];
+
+        let pa = glam::Vec3::new(
+            a.x as f32,
+            a.y as f32,
+            a.z as f32,
+        );
+        let pb = glam::Vec3::new(
+            b.x as f32,
+            b.y as f32,
+            b.z as f32,
+        );
+        let pc = glam::Vec3::new(
+            c.x as f32,
+            c.y as f32,
+            c.z as f32,
+        );
+
+        let normal = (pb - pa).cross(pc - pa).normalize_or_zero();
+        let base = vertices.len() as u32;
+
+        vertices.push(OrbitalVertex{
+            position: pa.to_array(),
+            normal: normal.to_array(),
+        });
+        vertices.push(OrbitalVertex{
+            position: pb.to_array(),
+            normal: normal.to_array(),
+        });
+        vertices.push(OrbitalVertex{
+            position: pc.to_array(),
+            normal: normal.to_array(),
+        });
+        
+        indices.extend_from_slice(&[
+            base,
+            base + 1,
+            base + 2,
+        ]);
+    }
+    (vertices, indices)
 }
 
 

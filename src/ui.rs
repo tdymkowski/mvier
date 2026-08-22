@@ -84,6 +84,8 @@ pub fn menu_bar(ctx: &egui::Context, state: &mut AppState) {
                 );
             });
 
+
+
             // Render
             ui.menu_button("Render", |ui| {
                 if ui.button("Reset camera").clicked() {
@@ -112,7 +114,13 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
 
             ui.checkbox(&mut state.show_atoms, "Atoms");
             ui.checkbox(&mut state.show_bonds, "Bonds");
-            ui.checkbox(&mut state.show_orbitals, "Orbitlas");
+            if ui.checkbox(
+                &mut state.show_orbitals, "Orbitals"
+            ).changed() {
+                if state.show_orbitals {
+                    state.update_orbitals = true;
+                }
+            }
 
             ui.separator();
             
@@ -131,8 +139,33 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                     0.1..=3.0,
                 ).show_value(true)
             );
+            ui.label("Isovalue");
+            if ui.add(
+                egui::Slider::new(
+                    &mut state.iso,
+                    0.001..=1.0,
+                ).show_value(true)
+            ).changed(){
+                state.update_orbitals = true;
+            }
 
             ui.separator();
+
+            ui.heading("Orbitals");
+            if let Some(orbs) = state.molecule.as_ref().and_then(|molecule| molecule.orbitals.as_ref()){
+                let max_orbitlas = orbs[state.current_frame].len().saturating_sub(1);
+
+                if ui.add(
+                    egui::Slider::new(
+                        &mut state.orbital_index,
+                        0..=max_orbitlas,
+                    ).text("Orbital")
+                ).changed(){
+                    state.update_orbitals = true;
+                }
+            }
+
+
 
             ui.heading("Trajectory");
             let n_frames = state
@@ -140,12 +173,14 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                 .as_ref()
                 .map_or(0, |molecule| molecule.nframes);
             if n_frames > 1 {
-                ui.add(
+                if ui.add(
                     egui::Slider::new(
                         &mut state.current_frame,
                         0..=n_frames - 1,
                     ).text("Frame")
-                );
+                ).changed(){
+                    state.update_orbitals = true;
+                }
             } else if n_frames == 1 {
                 ui.label("Single structure");
             } else {

@@ -5,11 +5,12 @@ mod io;
 mod render;
 mod orbitals;
 
+use egui::debug_text::print;
 use glium::{Surface, framebuffer, winit};
 
 use crate::app::{AppState, Camera, CameraController};
 use crate::render::Renderer;
-use crate::orbitals::evaluate_mo;
+use crate::orbitals::{calculate_orbital_surface, evaluate_mo};
 
 
 fn main() {
@@ -123,13 +124,6 @@ fn main() {
                         egui_renderer.run(&window, |ctx| {
                             render_rect = ui::draw(ctx, &mut app_state);
                         });
- //                       if let Some(molecule) = &app_state.molecule {
- //                           for frame in &molecule.positions{
- //                               for p in &frame.iter() {
- //                                   println!("{} {} {}", p[0], p[1], p[2]);
- //                               }
- //                           }
- //                       }
                         let scale_factor = window.scale_factor() as f32;
                         let left = (render_rect.left() * scale_factor) as u32;
                         let top = (render_rect.top() * scale_factor) as u32;
@@ -153,41 +147,6 @@ fn main() {
                             1.0,
                             );
                         if let Some(molecule) = &app_state.molecule {
-                            if let (Some(basis), Some(orbitals)) = 
-                                (&molecule.basis, &molecule.orbitals) {
-                                    let frame = app_state.current_frame;
-                                    let orbital_idx = 30;
-                                    let point = glam::DVec3::new(1., 0., 0.);
-                                    match orbitals::build_orbital_grid(
-                                        molecule,
-                                        0,
-                                        30,
-                                        50,
-                                        50,
-                                        50,
-                                        3.0,
-                                    ) {
-                                        Ok(field) => {
-                                            println!("origin = {:?}", field.origin);
-                                            println!("step = {:?}", field.step);
-                                            println!("n= {}, {}, {}", field.nx, field.ny, field.nz);
-        
-                                            let min = field.values.iter().cloned().fold(f64::INFINITY, f64::min);
-                                            let max = field.values.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-                                            
-                                            println!("orbital min = {min}");
-                                            println!("orbital max = {max}");
-                                            let positive = field.values.iter().filter(|&&v| v > 0.005).count();
-                                            let negative = field.values.iter().filter(|&&v| v < -0.005).count();
-                                            
-                                            println!("positive voxels: {positive}");
-                                            println!("negative voxels: {negative}");
-                                        }
-                                        Err(err) => {
-                                            eprintln!("Could not calc orb: {err}");
-                                        }
-                                }
-                            }
                             if app_state.show_atoms {
                                 renderer.draw_molecule(
                                     &display,
@@ -199,7 +158,49 @@ fn main() {
                                     &camera,
                                 );
                             }
+                            if app_state.show_orbitals && app_state.update_orbitals {
+                                match calculate_orbital_surface(
+                                    molecule,
+                                    app_state.current_frame,
+                                    app_state.orbital_index,
+                                    app_state.iso,
+                                    ){
+                                    Ok(surface) => {
+                                        println!("iso = {}", surface.iso);
+                                        println!("positive_triangles = {}",
+                                            surface.positive.tris.len());
+                                        println!("negative_triangles = {}",
+                                            surface.negative.tris.len());
+                                        app_state.orbital_surface = Some(surface);
+                                        app_state.update_orbitals = false;
+                                    }
+                                    Err(err) => {
+                                        eprintln!("failed to calculate orbital: {err}");
+                                        app_state.update_orbitals = false;
+                                    }
+                                }
+                            }
+                            if app_state.show_orbitals {
+                                if let Some(surface) = &app_state.orbital_surface{
+                                    renderer.draw_orbital_mesh(
+                                        &display,
+                                        &mut frame,
+                                        &surface.positive,
+                                        &camera,
+                                        viewport,
+                                        [0.2, 0.4, 1.0]);
+                                    renderer.draw_orbital_mesh(
+                                        &display,
+                                        &mut frame,
+                                        &surface.negative,
+                                        &camera,
+                                        viewport,
+                                        [1.0, 0.2, 0.2]);
+
+                                }
+                            }
                         }
+
 
                         egui_renderer.paint(&display, &mut frame);
                         frame.finish().unwrap();

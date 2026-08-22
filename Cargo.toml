@@ -12,4 +12,5 @@ rfd = "0.15"
 glam = "*"
 hdf5 = "*"
 sphrs = "0.2.2"
-marching-cubes = "0.1.2"
+marching-cubes = { path = "repos/marching-cubes" }
+
