@@ -252,13 +252,12 @@ impl Renderer {
         let view = camera.view_matrix();
         let aspect = viewport.width as f32 / viewport.height as f32;
 
-        let projection = glam::Mat4::perspective_rh_gl(
+        let projection = glam::camera::rh::proj::opengl::perspective(
             45.0_f32.to_radians(),
             aspect,
             0.1,
-            100.0,
+            100.0
         );
-
 
     let uniforms = glium::uniform! {
         model: model.to_cols_array_2d(),
@@ -299,6 +298,7 @@ impl Renderer {
         camera: &Camera,
         viewport: glium::Rect,
         color: [f32; 3],
+        molecular_center: glam::Vec3,
     ){
         let (vertices, indices) = mesh_to_glium(mesh);
 
@@ -314,13 +314,18 @@ impl Renderer {
             &indices,
         ).unwrap();
 
-        let model = glam::Mat4::IDENTITY;
+        //let model = glam::Mat4::IDENTITY;
+        let model = glam::Mat4::from_translation(-molecular_center);
         let view = camera.view_matrix();
 
         let aspect = viewport.width as f32 / viewport.height as f32;
 
-        let projection = glam::Mat4::perspective_rh_gl(
-            45.0_f32, aspect, 0.1, 100.0);
+        let projection = glam::camera::rh::proj::opengl::perspective(
+            45.0_f32.to_radians(),
+            aspect,
+            0.1,
+            100.0
+        );
         
         let uniforms = glium::uniform! {
             model: model.to_cols_array_2d(),

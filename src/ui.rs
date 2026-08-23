@@ -139,11 +139,11 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                     0.1..=3.0,
                 ).show_value(true)
             );
-            ui.label("Isovalue");
+            ui.label("Relative isovalue");
             if ui.add(
                 egui::Slider::new(
                     &mut state.iso,
-                    0.001..=1.0,
+                    0.001..=0.2,
                 ).show_value(true)
             ).changed(){
                 state.update_orbitals = true;

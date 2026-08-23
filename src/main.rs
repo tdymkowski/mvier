@@ -147,6 +147,8 @@ fn main() {
                             1.0,
                             );
                         if let Some(molecule) = &app_state.molecule {
+                            let positions = &molecule.positions[app_state.current_frame];
+                            let mol_center = positions.iter().copied().sum::<glam::Vec3>() / positions.len() as f32;
                             if app_state.show_atoms {
                                 renderer.draw_molecule(
                                     &display,
@@ -188,14 +190,18 @@ fn main() {
                                         &surface.positive,
                                         &camera,
                                         viewport,
-                                        [0.2, 0.4, 1.0]);
+                                        [0.2, 0.4, 1.0],
+                                        mol_center,
+                                    );
                                     renderer.draw_orbital_mesh(
                                         &display,
                                         &mut frame,
                                         &surface.negative,
                                         &camera,
                                         viewport,
-                                        [1.0, 0.2, 0.2]);
+                                        [1.0, 0.2, 0.2],
+                                        mol_center
+                                    );
 
                                 }
                             }

@@ -95,7 +95,7 @@ impl ScalarField {
 
         [
             p.x as f32,
-            p.x as f32,
+            p.y as f32,
             p.z as f32,
 
         ]
@@ -116,12 +116,12 @@ pub fn bounding_box(
         let p = p.as_dvec3();
 
         min.x = min.x.min(p.x);
-        min.y = min.y.min(p.z);
-        min.z = min.z.min(p.y);
+        min.y = min.y.min(p.y);
+        min.z = min.z.min(p.z);
 
-        max.x = max.x.min(p.x);
-        max.y = max.y.min(p.z);
-        max.z = max.z.min(p.y)
+        max.x = max.x.max(p.x);
+        max.y = max.y.max(p.y);
+        max.z = max.z.max(p.z)
     }
     let pad = glam::DVec3::splat(padding);
 
@@ -169,6 +169,7 @@ pub fn build_orbital_grid(
                     min.y + iy as f64 * step.y,
                     min.z + iz as f64 * step.z,
                 );
+                println!("{:?}", point);
 
                 let psi = evaluate_mo(
                     point,
@@ -196,30 +197,30 @@ pub fn build_orbital_grid(
 
 fn to_voxel_grid(field: &ScalarField) -> marching_cubes::VoxelGrid {
     let nx = field.nx;
-    let ny = field.nx;
-    let nz = field.nx;
+    let ny = field.ny;
+    let nz = field.nz;
 
     let mut values = vec![
         vec![
-            vec![0.0_f64; nz];
+            vec![0.0_f64; nx];
             ny
         ];
-        nx
+        nz
     ];
 
     let mut grid_points = vec![
         vec![
-            vec![marching_cubes::Point::new(0.0, 0.0, 0.0) ;nz];
+            vec![marching_cubes::Point::new(0.0, 0.0, 0.0) ;nx];
             ny
         ];
-        nx
+        nz
     ];
 
     for ix in 0..nx {
         for iy in 0..ny {
             for iz in 0..nz {
                 let idx = ix + nx * (iy + ny * iz);
-                values[ix][iy][iz] = field.values[idx];
+                values[iz][iy][ix] = field.values[idx];
 
                 let x = field.origin.x + ix as f64 * field.step.x;
                 let y = field.origin.y + iy as f64 * field.step.y;
@@ -245,39 +246,6 @@ fn to_voxel_grid(field: &ScalarField) -> marching_cubes::VoxelGrid {
     }
 }
 
-// fn make_grid_cell(
-//     field: &ScalarField,
-//     ix: usize,
-//     iy: usize,
-//     iz: usize,
-// ) -> GridCell {
-//     GridCell {
-//         positions: [
-//             field.point(ix,     iy,     iz),
-//             field.point(ix + 1, iy,     iz),
-//             field.point(ix + 1, iy + 1, iz),
-//             field.point(ix,     iy + 1, iz),
-// 
-//             field.point(ix,     iy,     iz + 1),
-//             field.point(ix + 1, iy,     iz + 1),
-//             field.point(ix + 1, iy + 1, iz + 1),
-//             field.point(ix,     iy + 1, iz + 1),
-//         ],
-// 
-//         value: [
-//             field.get(ix,     iy,     iz) as f32,
-//             field.get(ix + 1, iy,     iz) as f32,
-//             field.get(ix + 1, iy + 1, iz) as f32,
-//             field.get(ix,     iy + 1, iz) as f32,
-// 
-//             field.get(ix,     iy,     iz + 1) as f32,
-//             field.get(ix + 1, iy,     iz + 1) as f32,
-//             field.get(ix + 1, iy + 1, iz + 1) as f32,
-//             field.get(ix,     iy + 1, iz + 1) as f32,
-//         ],
-//     }
-// }
-
 
 pub fn extract_isosurface(
     field: &ScalarField,
@@ -287,8 +255,6 @@ pub fn extract_isosurface(
     marching_cubes::marching_cubes_buffer(
     &buffer,
     isolevel as f64)
-
-
 }
 
 
