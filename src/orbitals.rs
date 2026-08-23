@@ -18,23 +18,36 @@ fn evaluate_ao(
         xyz.x,
         xyz.y, 
         xyz.z);
-    let angular = RealSH::RegularSolid.eval(
+    let r2 = xyz.length_squared();
+
+    let angular = if r2 < 1.0e-24 && bf.l != 0 {0.0} else {RealSH::RegularSolid.eval(
         bf.l.into(),
         bf.m.into(),
         &coords,
-        );
-    let r2 = xyz.length_squared();
-
+        )};
+    let l = bf.l.abs();
     let radial: f64 = bf
         .primitives
         .iter()
         .map(|p|{
-            p.coefficient * (-p.exponent * r2).exp()
+            let normalization = primitive_normalization(p.exponent, l);
+            p.coefficient * normalization * (-p.exponent * r2).exp()
         })
         .sum();
     radial * angular
 }
 
+fn primitive_normalization(
+    exponent: f64,
+    l: i32,
+) -> f64 {
+    let mut integral = (std::f64::consts::PI / (2.0 * exponent)).powf(1.5);
+
+    for k in 1..=l{
+        integral *= (2 * k - 1) as f64 / (4.0 * exponent);
+    }
+    1.0 / integral.sqrt()
+}
 
 pub fn evaluate_mo(
     point: glam::DVec3,
@@ -226,7 +239,7 @@ fn to_voxel_grid(field: &ScalarField) -> marching_cubes::VoxelGrid {
                 let y = field.origin.y + iy as f64 * field.step.y;
                 let z = field.origin.z + iz as f64 * field.step.z;
 
-                grid_points[ix][iy][iz] = marching_cubes::Point::new(x, y, z);
+                grid_points[iz][iy][ix] = marching_cubes::Point::new(x, y, z);
             }
         }
     }
