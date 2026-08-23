@@ -139,7 +139,7 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                     0.1..=3.0,
                 ).show_value(true)
             );
-            ui.label("Relative isovalue");
+            ui.label("Isovalue");
             if ui.add(
                 egui::Slider::new(
                     &mut state.iso,
@@ -163,7 +163,23 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                 ).changed(){
                     state.update_orbitals = true;
                 }
+            egui::ScrollArea::vertical()
+                .max_height(400.0)
+                .show(ui, |ui|{
+                        for (i, orb) in orbs[state.current_frame].iter().enumerate() {
+                            if ui.selectable_label(
+                                state.orbital_index == i,
+                                format!("Orb {}", i),
+                            ).clicked(){
+                                state.orbital_index = i;
+                                state.update_orbitals = true;
+                            }
+                        }
+
+                    }
+                );
             }
+
 
 
 
