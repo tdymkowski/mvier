@@ -25,7 +25,7 @@ pub fn menu_bar(ctx: &egui::Context, state: &mut AppState) {
                     if let Some(path) = rfd::FileDialog::new()
                         .add_filter(
                             "Molecule files",
-                            &["xyz", "pdb", "molden"],
+                            &["xyz", "pdb", "molden", "h5"],
                         )
                         .pick_file()
                     {

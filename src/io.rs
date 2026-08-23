@@ -1,8 +1,6 @@
 use core::f32;
-use std::{fs::{self, File}, io::{self, BufRead}, path::PathBuf, primitive};
-use std::path::Path;
-
-use glium::{RawUniformValue::Vec3, program::OutputPrimitives::Lines};
+use std::path::{Path,PathBuf};
+use std::fs;
 
 
 pub struct FileReader;
@@ -13,11 +11,10 @@ impl FileReader {
             .extension()
             .and_then(|ext| ext.to_str())
             .ok_or("File has no extension")?;
-        let contents = std::fs::read_to_string(path)
-            .map_err(|e| e.to_string())?;
+
         match extension {
-            "xyz" => read_xyz(&contents),
-//            "h5" => read_hdf(path),
+            "xyz" => read_xyz(path),
+            "h5" => read_hdf(path),
             _ => Err(format!(
                     "Unsupported file type: {extension}"
             )),
@@ -245,7 +242,10 @@ fn get_index(path: &Path) -> Option<u32> {
         .ok()
 }
 
-fn read_xyz(contents: &str) -> Result<Molecule, String> {
+
+fn read_xyz(path: &Path) -> Result<Molecule, String> {
+    let contents = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())?;
     let mut lines = contents.lines();
 
     let mut frames = Vec::new();
@@ -396,3 +396,61 @@ pub struct MolecularOrbital {
     pub coefficients: Vec<f64>,
 }
 
+
+fn read_hdf(path: &Path) -> Result<Molecule, String>{
+    let file = hdf5::File::open(path)
+        .map_err(|e| e.to_string())?;
+            
+    println!("Reading basis set...");
+    let basis = vec![read_basis(&file)?];
+
+    println!("Reading orbitals...");
+//    let mut orbitals = Vec::new();
+    let orbitals = vec![
+        read_orbitlas(
+            &file,
+            basis[0].len())?];
+//    orbitals.push(orbitals_i);
+
+    println!("Reading coordinates...");
+    let coordinates = file
+        .dataset("CENTER_COORDINATES")
+        .map_err(|e| e.to_string())?
+        .read_2d::<f64>()
+        .map_err(|e| e.to_string())?;
+    let mut positions = Vec::new();
+    let frame: Vec<glam::Vec3> = coordinates
+        .rows()
+        .into_iter()
+        .map(|coord| {
+            glam::Vec3::new(
+                coord[0] as f32,
+                coord[1] as f32,
+                coord[2] as f32,
+            )
+        })
+        .collect();
+    positions.push(frame);
+
+    let atomic_numbers = file
+        .dataset("CENTER_ATNUMS")
+        .map_err(|e| e.to_string())?
+        .read_1d::<i64>()
+        .map_err(|e| e.to_string())?;
+
+    let elements = atomic_numbers
+        .iter()
+        .map(|&z| element_symbol(z).to_string())
+        .collect();
+
+    let natoms = positions[0].len();
+    Ok(Molecule {
+        natoms: natoms,
+        elements: elements,
+        positions: positions,
+        nframes: 1,
+        basis: Some(basis),
+        orbitals: Some(orbitals),
+    })
+   
+}
