@@ -27,6 +27,7 @@ impl FileReader {
 pub struct DirReader;
 
 
+
 impl DirReader {
     pub fn read_hdf_directory(path: &Path) -> Result<Molecule, String> {
         let mut files: Vec<PathBuf> = fs::read_dir(path)

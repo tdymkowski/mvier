@@ -144,7 +144,7 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
             if ui.add(
                 egui::Slider::new(
                     &mut state.iso,
-                    0.001..=0.2,
+                    0.0001..=0.4,
                 ).show_value(true)
             ).changed(){
                 state.update_orbitals = true;
@@ -181,7 +181,7 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                         for (i, orb) in displayed {
                             if ui.selectable_label(
                                 state.orbital_index == i,
-                                format!("Orb {i} occ: {:.4} ", orb.occupation),
+                                format!("Orb {i} occ: {:.4} E: {:.6} Ha", orb.occupation, orb.energy),
                             ).clicked(){
                                 state.orbital_index = i;
                                 state.update_orbitals = true;

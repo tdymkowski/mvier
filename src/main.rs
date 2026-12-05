@@ -15,6 +15,19 @@ use std::time::Instant;
 
 use std::sync::Arc;
 
+// TODO: find homo lumo
+// better shaders
+// show bonds
+// background color dependent on RAS space
+// symmetry printing
+// analyzing symmetries
+// manipulating molecule
+// camera adjustments
+// show axes
+// notes
+// plotting occupation and total energies as function of chosen coordiante
+// merge with spectR for spectra and JC model
+// show vibrations
 
 fn main() {
     let event_loop = winit::event_loop::EventLoop::builder()
@@ -40,7 +53,7 @@ fn main() {
     // create camera
     let mut camera = Camera {
         target: glam::Vec3::ZERO,
-        distance: 15.,
+        distance: 30.,
         yaw: 0.0,
         pitch: 0.0,
     };
@@ -106,16 +119,24 @@ fn main() {
                         }
                         camera_controller.last_cursor = Some((position.x, position.y));
                     }
-                    winit::event::WindowEvent::MouseWheel { delta, ..} => {
-                        let scroll = match delta {
-                            winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-                            winit::event::MouseScrollDelta::PixelDelta(pos) => {
-                                pos.y as f32 * 0.01
-                            }
-                        };
-                        camera.distance -= scroll;
-                        camera.distance = camera.distance.clamp(1., 100.);
-                        window.request_redraw();
+                    winit::event::WindowEvent::MouseWheel { delta, ..}  => {
+
+                        let over_viewport = camera_controller.cursor.is_some_and(|(x, y)| {
+                            let scale = window.scale_factor();
+
+                            render_rect.contains(egui::pos2((x / scale) as f32, (y / scale) as f32))
+                        });
+                        if over_viewport {
+                            let scroll = match delta {
+                                winit::event::MouseScrollDelta::LineDelta(_, y) => y,
+                                winit::event::MouseScrollDelta::PixelDelta(pos) => {
+                                    pos.y as f32 * 0.01
+                                }
+                            };
+                            camera.distance -= scroll;
+                            camera.distance = camera.distance.clamp(1., 100.);
+                            window.request_redraw();
+                        }
                     }
 
                     winit::event::WindowEvent::CloseRequested => {

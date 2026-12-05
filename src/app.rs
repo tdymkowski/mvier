@@ -357,7 +357,7 @@ impl Default for AppState {
             gif_export_queue: VecDeque::new(),
             gif_export_status: None,
             gif_queue_orbital_index: 0,
-            sort_orbitals_by_occupation: false,
+            sort_orbitals_by_occupation: true,
         }
     }
 }
