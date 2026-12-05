@@ -1,0 +1,3 @@
+[submodule "marching-cubes"]
+  path = repos/marching-cubes
+  url = https://github.com/TristanAntonsen/marching-cubes.git
