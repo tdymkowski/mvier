@@ -122,7 +122,19 @@ fn main() {
                         window_target.exit();
                     }
                     winit::event::WindowEvent::RedrawRequested => {
+                        if let Err(err) = app_state.collect_prepared_frames(){
+                            app_state.orbital_preparation = None;
+                            app_state.stop_orbital_movie();
+                            app_state.update_orbitals = false;
+                            app_state.orbital_surface = None;
+                            app_state.orbital_surface_frame = None;
 
+                            if app_state.gif_export_in_progress(){
+                                app_state.fail_gif_export(err);
+                            } else {
+                                eprintln!("Orbital preparation failes: {err}");
+                            }
+                        }
                         app_state.update_orbital_movie(Instant::now());
                         app_state.sync_active_gif_orbital();
 
@@ -173,6 +185,13 @@ fn main() {
                                     app_state.orbital_index,
                                     app_state.iso.to_bits(),
                                 );
+
+                                if let Some(surface) = app_state.orbital_cache.get(&key) {
+                                    app_state.orbital_surface = Some(Arc::clone(surface));
+                                    app_state.orbital_surface_frame = Some(app_state.current_frame);
+                                    app_state.update_orbitals = false;
+                                }
+
 
                                 let result = if let Some(surface) = app_state.orbital_cache.get(&key){
                                     Ok(Arc::clone(surface))

@@ -1,9 +1,44 @@
 use crate::io::Molecule;
-use crate::orbitals::OrbitalSurface;
+use crate::orbitals::{OrbitalSurface, calculate_orbital_surface};
 use std::time::{Duration, Instant};
 use std::path::PathBuf;
 use std::collections::{VecDeque, HashMap};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
+
+
+type FrameKey = (usize, usize, u64);
+
+type PreparedFrame = (FrameKey, Result<Arc<OrbitalSurface>, String>);
+
+fn prepare_frames(
+    molecule: Arc<Molecule>,
+    orbital: usize,
+    iso: f64,
+) -> Receiver<PreparedFrame>{
+
+    // at most two completed surfaces wait in the channel
+    let (tx, rx) = mpsc::sync_channel::<PreparedFrame>(2);
+
+    std::thread::spawn(move || {
+        for frame in 0..molecule.nframes{
+            let key = (frame, orbital, iso.to_bits());
+
+            let result = calculate_orbital_surface(
+                &molecule,
+                frame,
+                orbital,
+                iso).map(Arc::new);
+            let failed = result.is_err();
+
+            if tx.send((key, result)).is_err() || failed {
+                break;
+            }
+        }
+    });
+
+    rx
+}
 
 
 struct GifExport {
@@ -50,13 +85,14 @@ pub struct AppState {
     pub show_orbitals: bool,
     pub orbital_surface: Option<Arc<OrbitalSurface>>,
     pub orbital_cache: HashMap<(usize, usize, u64), Arc<(OrbitalSurface)>>,
+    pub orbital_preparation: Option<Receiver<PreparedFrame>>,
     pub orbital_surface_frame: Option<usize>,
     pub orbital_index: usize,
     pub atom_scale: f32,
     pub bond_scale: f32,
     pub current_frame: usize,
 //    pub n_frames: usize,
-    pub molecule: Option<Molecule>,
+    pub molecule: Option<Arc<Molecule>>,
     pub camera: Option<Camera>,
     pub update_orbitals: bool,
     pub iso: f64,
@@ -97,7 +133,12 @@ impl AppState {
     /// Starts a looping movie of `orbital_index` over every trajectory frame.
     pub fn render_orbital_movie(&mut self, orbital_index: usize) -> Result<(), String> {
         self.validate_orbital_movie(orbital_index)?;
-
+        
+        let molecule = Arc::clone(self.molecule.as_ref().unwrap());
+        self.orbital_preparation = Some(prepare_frames(
+                molecule, 
+                orbital_index,
+                self.iso));
         self.orbital_index = orbital_index;
         self.current_frame = 0;
         self.show_orbitals = true;
@@ -105,6 +146,19 @@ impl AppState {
         self.orbital_surface_frame = None;
         self.orbital_movie_playing = true;
         self.orbital_movie_last_frame = Some(Instant::now());
+        Ok(())
+    }
+
+    pub fn collect_prepared_frames(&mut self) -> Result<(), String>{
+        let ready: Vec<PreparedFrame> = self
+            .orbital_preparation
+            .as_ref()
+            .map(|rx| rx.try_iter().collect())
+            .unwrap_or_default();
+
+        for (key, result) in ready {
+            self.orbital_cache.insert(key, result?);
+        }
         Ok(())
     }
 
@@ -262,6 +316,14 @@ impl AppState {
             self.stop_orbital_movie();
             return;
         }
+        let next_frame = (self.current_frame + 1) % nframes;
+        let key = (next_frame, self.orbital_index, self.iso.to_bits());
+
+        if !self.orbital_cache.contains_key(&key){
+            return;
+        }
+
+
         self.current_frame = (self.current_frame + 1) % nframes;
         self.update_orbitals = true;
         self.orbital_movie_last_frame = Some(now);
@@ -282,6 +344,7 @@ impl Default for AppState {
             camera: None,
             orbital_surface: None,
             orbital_cache: HashMap::new(),
+            orbital_preparation: None,
             orbital_surface_frame: None,
             orbital_index: 0,
             update_orbitals: false,

@@ -1,5 +1,6 @@
 use crate::app::AppState;
 use crate::io::{self, DirReader, FileReader};
+use std::sync::Arc;
 
 
 pub fn draw(ctx: &egui::Context, state: &mut AppState) -> egui::Rect{
@@ -33,7 +34,7 @@ pub fn menu_bar(ctx: &egui::Context, state: &mut AppState) {
 
                         match FileReader::read(&path) {
                             Ok(molecule) => {
-                                state.molecule = Some(molecule);
+                                state.molecule = Some(Arc::new(molecule));
                             }
 
                             Err(err) => {
@@ -52,7 +53,7 @@ pub fn menu_bar(ctx: &egui::Context, state: &mut AppState) {
                             println!("Selected {:?}", path);
                             match DirReader::read_hdf_directory(&path) {
                                 Ok(molecule) => {
-                                    state.molecule = Some(molecule);
+                                    state.molecule = Some(Arc::new(molecule));
                                     }
                                 Err(err) => {
                                     eprintln!("Error while loading data: {err}");
@@ -196,12 +197,12 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                     ).text("Frame")
                 ).changed(){
                     state.stop_orbital_movie();
-                    state.orbital_cache.clear();
-                    state.orbital_surface = None;
-                    state.orbital_surface_frame = None;
-                    state.current_frame = 0;
-                    state.orbital_index = 0;
- //                   state.molecule = Some(molecule);
+  //                  state.orbital_cache.clear();
+  //                  state.orbital_surface = None;
+  //                  state.orbital_surface_frame = None;
+  //                  state.current_frame = 0;
+  //                  state.orbital_index = 0;
+ ////                   state.molecule = Some(molecule);
                     state.update_orbitals = true;
                 }
 
