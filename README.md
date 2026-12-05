@@ -7,5 +7,5 @@ Visualize molecular orbitlas along a reaction coordinate.
 Run `nix build` 
 
 ### Non-Nix
-cargo build --release
+Run `cargo build --release`
 
