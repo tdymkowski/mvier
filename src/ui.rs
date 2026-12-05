@@ -195,7 +195,80 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                         0..=n_frames - 1,
                     ).text("Frame")
                 ).changed(){
+                    state.stop_orbital_movie();
+                    state.orbital_cache.clear();
+                    state.orbital_surface = None;
+                    state.orbital_surface_frame = None;
+                    state.current_frame = 0;
+                    state.orbital_index = 0;
+ //                   state.molecule = Some(molecule);
                     state.update_orbitals = true;
+                }
+
+                ui.horizontal(|ui| {
+                    let label = if state.orbital_movie_playing { "Stop movie" } else { "Play orbital movie" };
+                    if ui.button(label).clicked() {
+                        if state.orbital_movie_playing {
+                            state.stop_orbital_movie();
+                            state.orbital_cache.clear();
+                            state.orbital_surface = None;
+                            state.orbital_surface_frame = None;
+                            state.current_frame = 0;
+                            state.orbital_index = 0;
+//                            state.molecule = Some(molecule);
+                        } else if let Err(err) = state.render_orbital_movie(state.orbital_index) {
+                            eprintln!("Unable to render orbital movie: {err}");
+                        }
+                    }
+                    ui.add(
+                        egui::DragValue::new(&mut state.orbital_movie_fps)
+                            .range(0.1..=60.0)
+                            .suffix(" fps"),
+                    );
+                });
+                if ui
+                    .button(if state.gif_export_in_progress() {
+                        "Queue this orbital as GIF…"
+                    } else {
+                        "Save movie as GIF…"
+                    })
+                    .clicked()
+                {
+                    let export_orbital = if state.gif_export_in_progress() {
+                        state.gif_queue_orbital_index
+                    } else {
+                        state.orbital_index
+                    };
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("GIF animation", &["gif"])
+                        .set_file_name(format!("orbital-{export_orbital}.gif"))
+                        .save_file()
+                    {
+                        if let Err(err) = state.schedule_orbital_gif(export_orbital, path) {
+                            state.gif_export_status = Some(format!("GIF export failed: {err}"));
+                        }
+                    }
+                }
+                if state.gif_export_in_progress() {
+                    let max_orbital = state
+                        .molecule
+                        .as_ref()
+                        .and_then(|molecule| molecule.orbitals.as_ref())
+                        .and_then(|orbitals| orbitals.first())
+                        .map_or(0, |orbitals| orbitals.len().saturating_sub(1));
+                    ui.add(
+                        egui::Slider::new(
+                            &mut state.gif_queue_orbital_index,
+                            0..=max_orbital,
+                        )
+                        .text("Next orbital"),
+                    );
+                }
+                if let Some(status) = &state.gif_export_status {
+                    ui.small(status);
+                }
+                if state.queued_gif_count() > 0 {
+                    ui.small(format!("{} GIF export(s) queued", state.queued_gif_count()));
                 }
             } else if n_frames == 1 {
                 ui.label("Single structure");

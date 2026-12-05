@@ -9,6 +9,7 @@ use glium::{
 };
 use crate::app::Camera;
 use crate::io::Molecule;
+use crate::orbitals::OrbitalSurface;
 
 const VERTEX_SHADER: &str = r#"
     #version 140
@@ -218,7 +219,7 @@ impl Renderer {
     pub fn draw_molecule(
         &self,
         display: &glium::Display<glium::glutin::surface::WindowSurface>,
-        frame: &mut glium::Frame,
+        frame: &mut impl glium::Surface,
         molecule: &Molecule,
         current_frame: usize,
         atoms_scale: f32,
@@ -293,7 +294,7 @@ impl Renderer {
     pub fn draw_orbital_mesh(
         &self,
         display: &glium::Display<glium::glutin::surface::WindowSurface>,
-        frame: &mut glium::Frame,
+        frame: &mut impl glium::Surface,
         mesh: &marching_cubes::Mesh,
         camera: &Camera,
         viewport: glium::Rect,
@@ -356,6 +357,91 @@ impl Renderer {
         ).unwrap();
 
 
+    }
+
+    /// Renders a scene into an off-screen texture and returns top-to-bottom RGBA pixels.
+    pub fn render_gif_frame(
+        &self,
+        display: &glium::Display<glium::glutin::surface::WindowSurface>,
+        molecule: &Molecule,
+        current_frame: usize,
+        atom_scale: f32,
+        show_atoms: bool,
+        surface: &OrbitalSurface,
+        camera: &Camera,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, String> {
+        let color = glium::texture::Texture2d::empty(display, width, height)
+            .map_err(|err| err.to_string())?;
+        let depth = glium::framebuffer::DepthRenderBuffer::new(
+            display,
+            glium::texture::DepthFormat::I24,
+            width,
+            height,
+        )
+        .map_err(|err| err.to_string())?;
+        let mut target = glium::framebuffer::SimpleFrameBuffer::with_depth_buffer(
+            display,
+            &color,
+            &depth,
+        )
+        .map_err(|err| err.to_string())?;
+        target.clear_color_and_depth((0.2, 0.2, 0.3, 1.0), 1.0);
+
+        let viewport = glium::Rect {
+            left: 0,
+            bottom: 0,
+            width,
+            height,
+        };
+        if show_atoms {
+            self.draw_molecule(
+                display,
+                &mut target,
+                molecule,
+                current_frame,
+                atom_scale,
+                viewport,
+                camera,
+            );
+        }
+
+        let positions = molecule
+            .positions
+            .get(current_frame)
+            .ok_or("No coordinates for GIF frame")?;
+        if positions.is_empty() {
+            return Err("GIF frame has no atoms".into());
+        }
+        let center = positions.iter().copied().sum::<glam::Vec3>() / positions.len() as f32;
+        self.draw_orbital_mesh(
+            display,
+            &mut target,
+            &surface.positive,
+            camera,
+            viewport,
+            [0.2, 0.4, 1.0],
+            center,
+        );
+        self.draw_orbital_mesh(
+            display,
+            &mut target,
+            &surface.negative,
+            camera,
+            viewport,
+            [1.0, 0.2, 0.2],
+            center,
+        );
+
+        let pixels: Vec<Vec<(u8, u8, u8, u8)>> = color.read();
+        let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+        for row in pixels.iter().rev() {
+            for &(r, g, b, a) in row {
+                rgba.extend_from_slice(&[r, g, b, a]);
+            }
+        }
+        Ok(rgba)
     }
 }
 
@@ -420,5 +506,4 @@ fn mesh_to_glium(
     }
     (vertices, indices)
 }
-
 

@@ -11,6 +11,9 @@ use glium::{Surface, framebuffer, winit};
 use crate::app::{AppState, Camera, CameraController};
 use crate::render::Renderer;
 use crate::orbitals::{calculate_orbital_surface, evaluate_mo};
+use std::time::Instant;
+
+use std::sync::Arc;
 
 
 fn main() {
@@ -120,6 +123,9 @@ fn main() {
                     }
                     winit::event::WindowEvent::RedrawRequested => {
 
+                        app_state.update_orbital_movie(Instant::now());
+                        app_state.sync_active_gif_orbital();
+
                         // build UI
                         egui_renderer.run(&window, |ctx| {
                             render_rect = ui::draw(ctx, &mut app_state);
@@ -146,6 +152,7 @@ fn main() {
                             (0.2, 0.2, 0.3, 1.0),
                             1.0,
                             );
+                        let mut orbital_error = None;
                         if let Some(molecule) = &app_state.molecule {
                             let positions = &molecule.positions[app_state.current_frame];
                             let mol_center = positions.iter().copied().sum::<glam::Vec3>() / positions.len() as f32;
@@ -161,26 +168,43 @@ fn main() {
                                 );
                             }
                             if app_state.show_orbitals && app_state.update_orbitals {
-                                match calculate_orbital_surface(
-                                    molecule,
+                                let key = (
                                     app_state.current_frame,
                                     app_state.orbital_index,
-                                    app_state.iso,
-                                    ){
+                                    app_state.iso.to_bits(),
+                                );
+
+                                let result = if let Some(surface) = app_state.orbital_cache.get(&key){
+                                    Ok(Arc::clone(surface))
+                                } else {
+                                    calculate_orbital_surface(
+                                        molecule,
+                                        app_state.current_frame,
+                                        app_state.orbital_index,
+                                        app_state.iso,
+                                        )
+                                    .map(|surface| {
+                                        let surface = Arc::new(surface);
+                                        app_state.orbital_cache.insert(key, Arc::clone(&surface));
+                                        surface
+                                    })
+                                };
+
+                                match result {
                                     Ok(surface) => {
-                                        println!("iso = {}", surface.iso);
-                                        println!("positive_triangles = {}",
-                                            surface.positive.tris.len());
-                                        println!("negative_triangles = {}",
-                                            surface.negative.tris.len());
                                         app_state.orbital_surface = Some(surface);
+                                        app_state.orbital_surface_frame = Some(app_state.current_frame);
                                         app_state.update_orbitals = false;
                                     }
                                     Err(err) => {
-                                        eprintln!("failed to calculate orbital: {err}");
+                                        eprintln!("failed to calculte orbital {err}");
+                                        orbital_error = Some(err);
+                                        app_state.orbital_surface = None;
+                                        app_state.orbital_surface_frame = None;
                                         app_state.update_orbitals = false;
                                     }
                                 }
+                                
                             }
                             if app_state.show_orbitals {
                                 if let Some(surface) = &app_state.orbital_surface{
@@ -207,6 +231,52 @@ fn main() {
                             }
                         }
 
+                        if let Some(err) = orbital_error {
+                            if app_state.gif_export_in_progress() {
+                                app_state.fail_gif_export(format!(
+                                    "orbital calculation failed at frame {}: {err}",
+                                    app_state.current_frame
+                                ));
+                            }
+                        }
+
+                        if app_state.gif_export_in_progress()
+                            && app_state.orbital_surface_frame == Some(app_state.current_frame)
+                            && viewport.width > 0
+                            && viewport.height > 0
+                        {
+                            let capture = match (
+                                app_state.molecule.as_ref(),
+                                app_state.orbital_surface.as_ref(),
+                            ) {
+                                (Some(molecule), Some(surface)) => renderer.render_gif_frame(
+                                    &display,
+                                    molecule,
+                                    app_state.current_frame,
+                                    app_state.atom_scale,
+                                    app_state.show_atoms,
+                                    surface,
+                                    &camera,
+                                    viewport.width,
+                                    viewport.height,
+                                ),
+                                _ => Err("orbital surface is unavailable".into()),
+                            };
+                            match capture {
+                                Ok(rgba) => {
+                                    if let Err(err) = app_state.capture_gif_frame(
+                                        viewport.width,
+                                        viewport.height,
+                                        rgba,
+                                    ) {
+                                        app_state.fail_gif_export(err);
+                                    }
+                                }
+                                Err(err) => {
+                                    app_state.fail_gif_export(format!("frame capture failed: {err}"));
+                                }
+                            }
+                        }
 
                         egui_renderer.paint(&display, &mut frame);
                         frame.finish().unwrap();

@@ -231,6 +231,18 @@ fn element_symbol(z: i64) -> &'static str {
     }
 }
 
+pub fn background_color(mo_type: &str) -> (f32, f32, f32, f32) {
+    let alpha = 0.9;
+    match mo_type{
+        "I" => (0.0, 1.0, 0.0, alpha),
+        "1" => (0.9, 0.0, 0.1, alpha),
+        "2" => (1.0, 0.0, 0.0, alpha),
+        "3" => (0.9, 0.1, 0.0, alpha),
+        "S" => (0.0, 0.0, 1.0, alpha),
+         _  => (0.2, 0.2, 0.3, alpha),
+    }
+}
+
 fn get_index(path: &Path) -> Option<u32> {
     path.file_name()?
         .to_str()?

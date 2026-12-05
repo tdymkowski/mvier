@@ -11,6 +11,7 @@ fn evaluate_ao(
     point: glam::DVec3,
     center_position: glam::DVec3,
     bf: &BasisFunction,
+    prepared_primitives: &[PreparedPrimitive],
 ) -> f64{
     let xyz = point - center_position;
 
@@ -18,6 +19,7 @@ fn evaluate_ao(
         xyz.x,
         xyz.y, 
         xyz.z);
+
     let r2 = xyz.length_squared();
 
     let angular = if r2 < 1.0e-24 && bf.l != 0 {0.0} else {RealSH::RegularSolid.eval(
@@ -25,14 +27,12 @@ fn evaluate_ao(
         bf.m.into(),
         &coords,
         )};
+
     let l = bf.l.abs();
-    let radial: f64 = bf
-        .primitives
+
+    let radial: f64 = prepared_primitives
         .iter()
-        .map(|p|{
-            let normalization = primitive_normalization(p.exponent, l);
-            p.coefficient * normalization * (-p.exponent * r2).exp()
-        })
+        .map(|p| p.weight * (-p.exponent * r2).exp())
         .sum();
     radial * angular
 }
@@ -54,14 +54,16 @@ pub fn evaluate_mo(
     orbital: &MolecularOrbital,
     basis: &[BasisFunction],
     atom_positions: &[glam::Vec3],
+    prepared_primitives: &[Vec<PreparedPrimitive>],
 ) -> f64{
     orbital
         .coefficients
         .iter()
         .zip(basis)
-        .map(|(coeff, bf)| {
+        .zip(prepared_primitives)
+        .map(|((coeff, bf), primitives)| {
             let center = atom_positions[bf.center].as_dvec3();
-            coeff * evaluate_ao(point, center, bf)
+            coeff * evaluate_ao(point, center, bf, primitives)
         })
     .sum()
 }
@@ -117,11 +119,9 @@ impl ScalarField {
 
 
 pub fn bounding_box(
-//    app_state: &app::AppState,
     positions: &[glam::Vec3],
     padding: f64,
 ) -> (glam::DVec3, glam::DVec3){
-//    let current_frame = app_state.current_frame;
     let mut min = positions[0].as_dvec3();
     let mut max = positions[0].as_dvec3();
 
@@ -141,6 +141,13 @@ pub fn bounding_box(
     (min - pad, max + pad)
 }
 
+
+struct PreparedPrimitive{
+    exponent: f64,
+    weight: f64,
+}
+
+
 pub fn build_orbital_grid(
     molecule: &io::Molecule,
     frame: usize,
@@ -159,9 +166,34 @@ pub fn build_orbital_grid(
         .as_ref()
         .ok_or("No orbtial data in molecule")?;
 
-    let basis = &basis_all[frame];
-    let orbital = &orbitals_all[frame][orbital_idx];
-    let positions = &molecule.positions[frame];
+    let basis = basis_all.get(frame).ok_or("No basis data for requested frame")?;
+    let frame_orbitals = orbitals_all
+        .get(frame)
+        .ok_or("No orbital data for requested frame")?;
+    let orbital = frame_orbitals
+        .get(orbital_idx)
+        .ok_or_else(|| format!("Orbital {orbital_idx} is not available in frame {frame}"))?;
+    let positions = molecule
+        .positions
+        .get(frame)
+        .ok_or("No coordinates for requested frame")?;
+    if positions.is_empty() {
+        return Err("Requested frame has no atoms".into());
+    }
+
+    let prepared: Vec<Vec<PreparedPrimitive>> = basis
+        .iter()
+        .map(|bf| {
+            bf.primitives
+                .iter()
+                .map(|p| PreparedPrimitive {
+                    exponent: p.exponent,
+                    weight: p.coefficient
+                        * primitive_normalization(p.exponent, bf.l.abs()),
+                })
+                .collect()
+        })
+        .collect();
 
     let (min, max) = bounding_box(
         positions,
@@ -182,13 +214,12 @@ pub fn build_orbital_grid(
                     min.y + iy as f64 * step.y,
                     min.z + iz as f64 * step.z,
                 );
-                println!("{:?}", point);
-
                 let psi = evaluate_mo(
                     point,
                     orbital,
                     basis,
-                    positions
+                    positions,
+                    &prepared,
                 );
                 let idx = ix + nx * (iy + ny * iz);
                 values[idx] = psi;
