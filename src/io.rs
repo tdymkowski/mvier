@@ -2,7 +2,6 @@ use core::f32;
 use std::path::{Path,PathBuf};
 use std::fs;
 
-
 pub struct FileReader;
 
 impl FileReader {
@@ -49,52 +48,20 @@ impl DirReader {
         let mut all_orbitals = Vec::new();
 
         for (i, filepath) in files.iter().enumerate() {
-            let file = hdf5::File::open(filepath)
-                .map_err(|e| e.to_string())?;
-            
-            println!("Reading basis set...");
-            let basis = read_basis(&file)?;
-            println!("Reading orbitals...");
-            let orbitals = read_orbitlas(&file, 
-                basis.len())?;
-            all_basis.push(basis);
-            all_orbitals.push(orbitals);
-
-            println!("Reading coordinates...");
-            let coordinates = file
-                .dataset("CENTER_COORDINATES")
-                .map_err(|e| e.to_string())?
-                .read_2d::<f64>()
-                .map_err(|e| e.to_string())?;
-
-            let frame: Vec<glam::Vec3> = coordinates
-                .rows()
-                .into_iter()
-                .map(|coord| {
-                    glam::Vec3::new(
-                        coord[0] as f32,
-                        coord[1] as f32,
-                        coord[2] as f32,
-                    )
-                })
-                .collect();
-
-            positions.push(frame);
-
-            // Atom types are the same for every frame,
-            // so only read them from the first HDF5 file.
+            // Use the same symmetry handling for single files and trajectories.
+            let molecule = read_hdf(filepath)
+                .map_err(|e| format!("{}: {e}", filepath.display()))?;
             if i == 0 {
-                let atomic_numbers = file
-                    .dataset("CENTER_ATNUMS")
-                    .map_err(|e| e.to_string())?
-                    .read_1d::<i64>()
-                    .map_err(|e| e.to_string())?;
-
-                elements = atomic_numbers
-                    .iter()
-                    .map(|&z| element_symbol(z).to_string())
-                    .collect();
+                elements = molecule.elements;
+            } else if molecule.elements != elements {
+                return Err(format!(
+                    "{}: atom elements/order differ between HDF5 frames",
+                    filepath.display(),
+                ));
             }
+            positions.extend(molecule.positions);
+            all_basis.extend(molecule.basis.ok_or("Missing HDF5 basis data")?);
+            all_orbitals.extend(molecule.orbitals.ok_or("Missing HDF5 orbital data")?);
         }
 
         let frames = positions.len();
@@ -112,6 +79,28 @@ impl DirReader {
 }
 
 
+fn symmetry_count(file: &hdf5::File) -> Result<usize, String> {
+    let nsym = file
+        .attr("NSYM")
+        .map_err(|e| e.to_string())?
+        .read_scalar::<i64>()
+        .map_err(|e| e.to_string())?;
+    if nsym <= 0 {
+        return Err("NSYM must be positive".into());
+    }
+    usize::try_from(nsym).map_err(|_| "NSYM is too large".into())
+}
+
+fn atom_basis_dataset(file: &hdf5::File, name: &str) -> Result<hdf5::Dataset, String> {
+    let name = if symmetry_count(file)? > 1 {
+        format!("DESYM_{name}")
+    } else {
+        name.to_string()
+    };
+    file.dataset(&name).map_err(|e| format!("{name}: {e}"))
+}
+
+
 fn read_basis(file: &hdf5::File) -> Result<Vec<BasisFunction>, String> {
     let primitives_raw = file
         .dataset("PRIMITIVES")
@@ -125,12 +114,16 @@ fn read_basis(file: &hdf5::File) -> Result<Vec<BasisFunction>, String> {
         .read_2d::<i32>()
         .map_err(|e| e.to_string())?;
     
-    let basis_ids = file
-        .dataset("BASIS_FUNCTION_IDS")
-        .map_err(|e| e.to_string())?
+    let basis_ids = atom_basis_dataset(file, "BASIS_FUNCTION_IDS")?
         .read_2d::<i32>()
         .map_err(|e| e.to_string())?;
-    assert_eq!(primitives_raw.nrows(), primitives_ids.nrows());
+    if primitives_raw.nrows() != primitives_ids.nrows()
+        || primitives_raw.ncols() != 2
+        || primitives_ids.ncols() != 3
+        || basis_ids.ncols() != 4
+    {
+        return Err("Invalid primitive or basis function dataset dimensions".into());
+    }
 
     let mut basis = Vec::new();
 
@@ -140,7 +133,10 @@ fn read_basis(file: &hdf5::File) -> Result<Vec<BasisFunction>, String> {
         let l_raw = bf[2];
         let m = bf[3];
 
-        let l = l_raw.abs();
+        if center <= 0 || shell <= 0 {
+            return Err("Basis center and shell IDs must be positive".into());
+        }
+        let l = l_raw.checked_abs().ok_or("Invalid basis angular momentum")?;
 
         let mut primitives = Vec::new();
 
@@ -160,6 +156,11 @@ fn read_basis(file: &hdf5::File) -> Result<Vec<BasisFunction>, String> {
                     });
                 }
 
+        }
+        if primitives.is_empty() {
+            return Err(format!(
+                "No primitives for basis center {center}, shell {shell}, l={l}",
+            ));
         }
         basis.push(BasisFunction {
             center: (center - 1) as usize,
@@ -194,30 +195,105 @@ fn read_orbitlas(
         .read_1d::<f64>()
         .map_err(|e| e.to_string())?
         .to_vec();
-    let nmo = energies.len();
+    let nsym = symmetry_count(file)?;
+    let sizes_raw = file
+        .attr("NBAS")
+        .map_err(|e| e.to_string())?
+        .read_1d::<i64>()
+        .map_err(|e| e.to_string())?;
 
-    if coeffs.len() != nmo * nbas {
+    // Empty irreps are valid; negative block sizes are not.
+    if sizes_raw.len() != nsym || sizes_raw.iter().any(|&n| n < 0) {
+        return Err("Invalid NBAS attribute".into());
+    }
+
+    let sizes: Vec<usize> = sizes_raw
+        .iter()
+        .map(|&n| usize::try_from(n).map_err(|_| "NBAS is too large".to_string()))
+        .collect::<Result<_, _>>()?;
+
+    let total = sizes.iter().try_fold(0_usize, |sum, &n| sum.checked_add(n))
+        .ok_or("NBAS total is too large")?;
+    let expected = sizes.iter().try_fold(0_usize, |sum, &n| {
+        sum.checked_add(n.checked_mul(n)?)
+    }).ok_or("NBAS blocks are too large")?;
+
+    if total == 0
+    || total != nbas
+    || energies.len() != total
+    || occupations.len() != total
+    || coeffs.len() != expected
+    {
         return Err(format!(
-                "Unexpected MO_VECTOR size: {}, expected {}x{}={}",
-                coeffs.len(),
-                nmo,
-                nbas,
-                nmo * nbas,
+            "Inconsistent orbital data: NBAS={sizes:?}, \
+             basis={nbas}, energies={}, occupations={}, \
+             coefficients={} (expected {expected})",
+            energies.len(),
+            occupations.len(),
+            coeffs.len(),
         ));
     }
-    let mut orbitlas = Vec::with_capacity(nmo);
 
-    for i in 0..nmo {
-        let start = i * nbas;
-        let end = start + nbas;
+    let mut orbitals = Vec::with_capacity(total);
+    let mut packed_offset = 0;
+    let mut basis_offset = 0;
 
-        orbitlas.push(MolecularOrbital{
-            energy: energies[i],
-            occupation: occupations[i],
-            coefficients: coeffs[start..end].to_vec(),
-        });
+    for size in sizes {
+        for local_mo in 0..size {
+            let mut coefficients = vec![0.0; total];
+
+            let start = packed_offset + local_mo * size;
+            coefficients[basis_offset..basis_offset + size]
+                .copy_from_slice(&coeffs[start..start + size]);
+
+            let mo_index = basis_offset + local_mo;
+
+            orbitals.push(MolecularOrbital{
+                energy: energies[mo_index],
+                occupation: occupations[mo_index],
+                coefficients,
+            });
+        }
+        packed_offset += size * size;
+        basis_offset += size;
     }
-    Ok(orbitlas)
+
+    if nsym > 1 {
+        let desym = file
+            .dataset("DESYM_MATRIX")
+            .map_err(|e| e.to_string())?
+            .read_raw::<f64>()
+            .map_err(|e| e.to_string())?;
+
+        let matrix_size = total.checked_mul(total).ok_or("DESYM_MATRIX is too large")?;
+        if desym.len() != matrix_size {
+            return Err("Invalid DESYM_MATRIX dimensions".into());
+        }
+
+        // Rows index symmetry-adapted functions; the fast index is the
+        // desymmetrized atom-centered basis. Keep only exact nonzero entries
+        // so identity/permutation matrices do not require dense products.
+        let rows: Vec<Vec<(usize, f64)>> = desym.chunks_exact(total)
+            .map(|row| row.iter().copied().enumerate()
+                .filter(|&(_, value)| value != 0.0)
+                .collect())
+            .collect();
+
+        for orbital in &mut orbitals {
+            let mut transformed = vec![0.0; total];
+            // Each orbital is a row vector: C_atom = C_sym * DESYM_MATRIX.
+            for (&coefficient, row) in orbital.coefficients.iter().zip(&rows) {
+                if coefficient == 0.0 {
+                    continue;
+                }
+                for &(column, value) in row {
+                    transformed[column] += coefficient * value;
+                }
+            }
+            orbital.coefficients = transformed;
+        }
+    }
+    Ok(orbitals)
 }
 
 
@@ -425,11 +501,12 @@ fn read_hdf(path: &Path) -> Result<Molecule, String>{
 //    orbitals.push(orbitals_i);
 
     println!("Reading coordinates...");
-    let coordinates = file
-        .dataset("CENTER_COORDINATES")
-        .map_err(|e| e.to_string())?
+    let coordinates = atom_basis_dataset(&file, "CENTER_COORDINATES")?
         .read_2d::<f64>()
         .map_err(|e| e.to_string())?;
+    if coordinates.ncols() != 3 || coordinates.nrows() == 0 {
+        return Err("Invalid center coordinate dimensions".into());
+    }
     let mut positions = Vec::new();
     let frame: Vec<glam::Vec3> = coordinates
         .rows()
@@ -444,11 +521,15 @@ fn read_hdf(path: &Path) -> Result<Molecule, String>{
         .collect();
     positions.push(frame);
 
-    let atomic_numbers = file
-        .dataset("CENTER_ATNUMS")
-        .map_err(|e| e.to_string())?
+    let atomic_numbers = atom_basis_dataset(&file, "CENTER_ATNUMS")?
         .read_1d::<i64>()
         .map_err(|e| e.to_string())?;
+    if atomic_numbers.len() != coordinates.nrows() {
+        return Err("Center coordinate and atomic number counts differ".into());
+    }
+    if basis[0].iter().any(|bf| bf.center >= coordinates.nrows()) {
+        return Err("Basis function references an unavailable atom center".into());
+    }
 
     let elements = atomic_numbers
         .iter()
