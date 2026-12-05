@@ -153,6 +153,7 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
             ui.separator();
 
             ui.heading("Orbitals");
+            ui.checkbox(&mut state.sort_orbitals_by_occupation, "Sort by occupation");
             if let Some(orbs) = state.molecule.as_ref().and_then(|molecule| molecule.orbitals.as_ref()){
                 let max_orbitlas = orbs[state.current_frame].len().saturating_sub(1);
 
@@ -167,10 +168,20 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
             egui::ScrollArea::vertical()
                 .max_height(400.0)
                 .show(ui, |ui|{
-                        for (i, orb) in orbs[state.current_frame].iter().enumerate() {
+                        let mut displayed: Vec<_> = orbs[state.current_frame]
+                            .iter()
+                            .enumerate()
+                            .collect();
+
+                        if state.sort_orbitals_by_occupation {
+                            displayed.sort_by(|(_, a), (_, b)| {
+                                b.occupation.total_cmp(&a.occupation)
+                            });
+                        }
+                        for (i, orb) in displayed {
                             if ui.selectable_label(
                                 state.orbital_index == i,
-                                format!("Orb {}", i),
+                                format!("Orb {i} occ: {:.4} ", orb.occupation),
                             ).clicked(){
                                 state.orbital_index = i;
                                 state.update_orbitals = true;
@@ -214,8 +225,8 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
                             state.orbital_cache.clear();
                             state.orbital_surface = None;
                             state.orbital_surface_frame = None;
-                            state.current_frame = 0;
-                            state.orbital_index = 0;
+//                            state.current_frame = 0;
+ //                           state.orbital_index = 0;
 //                            state.molecule = Some(molecule);
                         } else if let Err(err) = state.render_orbital_movie(state.orbital_index) {
                             eprintln!("Unable to render orbital movie: {err}");

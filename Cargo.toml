@@ -13,4 +13,4 @@ glam = "*"
 hdf5 = "*"
 sphrs = "0.2.2"
 marching-cubes = { path = "repos/marching-cubes" }
-
+image = { version = "0.25.10", default-features = false, features = ["gif"] }

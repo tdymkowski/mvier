@@ -103,6 +103,7 @@ pub struct AppState {
     gif_export_queue: VecDeque<(usize, PathBuf)>,
     pub gif_export_status: Option<String>,
     pub gif_queue_orbital_index: usize,
+    pub sort_orbitals_by_occupation: bool,
 }
 
 impl AppState {
@@ -356,6 +357,7 @@ impl Default for AppState {
             gif_export_queue: VecDeque::new(),
             gif_export_status: None,
             gif_queue_orbital_index: 0,
+            sort_orbitals_by_occupation: false,
         }
     }
 }

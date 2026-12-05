@@ -2,7 +2,9 @@ use core::f32;
 use std::path::{Path,PathBuf};
 use std::fs;
 
+
 pub struct FileReader;
+
 
 impl FileReader {
     pub fn read(path: &Path) -> Result<Molecule, String> {
@@ -21,7 +23,9 @@ impl FileReader {
     }
 }
 
+
 pub struct DirReader;
+
 
 impl DirReader {
     pub fn read_hdf_directory(path: &Path) -> Result<Molecule, String> {
@@ -172,6 +176,7 @@ fn read_basis(file: &hdf5::File) -> Result<Vec<BasisFunction>, String> {
     }
     Ok(basis)
 }
+
 
 fn read_orbitlas(
     file: &hdf5::File,
