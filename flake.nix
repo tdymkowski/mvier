@@ -123,11 +123,15 @@
               pkgs.cargo
               pkgs.rustc
               pkgs.pkg-config
+              pkgs.gfortran
+              pkgs.cmake
             ];
 
             buildInputs = [
               hdf5Root
             ];
+
+            CMAKE_POLICY_VERSION_MINIMUM = "3.5";
 
             env = {
               LD_LIBRARY_PATH =

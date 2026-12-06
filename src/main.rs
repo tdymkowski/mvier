@@ -4,6 +4,7 @@ mod ui;
 mod io;
 mod render;
 mod orbitals;
+mod symmetry;
 
 use egui::debug_text::print;
 use glium::{Surface, framebuffer, winit};
