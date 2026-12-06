@@ -2,6 +2,9 @@ use faer;
 use crate::io::Molecule;
 
 
+// TODO: symmetry search https://link.springer.com/article/10.1186/s13321-017-0193-3
+
+
 pub fn get_symmetry(
     molecule: &Molecule,
     frame: usize,
