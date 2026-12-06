@@ -347,7 +347,8 @@ impl Renderer {
                 write: true,
                 ..Default::default()
             },
-            backface_culling: glium::BackfaceCullingMode::CullCounterClockwise,
+//            backface_culling: glium::BackfaceCullingMode::CullCounterClockwise,
+            backface_culling: glium::BackfaceCullingMode::CullingDisabled,
             ..Default::default()
         };
 
@@ -509,53 +510,60 @@ impl Renderer {
 
 fn mesh_to_glium(
     mesh: &marching_cubes::Mesh,
-) -> (Vec<OrbitalVertex>, Vec<u32>){
-    let mut vertices = Vec::new();
-    let mut indices = Vec::new();
+) -> (Vec<OrbitalVertex>, Vec<u32>) {
+    use std::collections::HashMap;
 
-    for (tri_idx, tri) in mesh.tris.iter().enumerate(){
-        let a = mesh.vertices[tri[0]];
-        let b = mesh.vertices[tri[1]];
-        let c = mesh.vertices[tri[2]];
+    let positions: Vec<glam::Vec3> = mesh.vertices
+        .iter()
+        .map(|p| glam::Vec3::new(p.x as f32, p.y as f32, p.z as f32))
+        .collect();
 
-        let pa = glam::Vec3::new(
-            a.x as f32,
-            a.y as f32,
-            a.z as f32,
-        );
-        let pb = glam::Vec3::new(
-            b.x as f32,
-            b.y as f32,
-            b.z as f32,
-        );
-        let pc = glam::Vec3::new(
-            c.x as f32,
-            c.y as f32,
-            c.z as f32,
-        );
+    // Marching cubes duplicates vertices between triangles.
+    // Group positions within a small tolerance for normal averaging.
+    let key = |p: glam::Vec3| -> [i64; 3] {
+        [
+            (p.x as f64 * 100_000.0).round() as i64,
+            (p.y as f64 * 100_000.0).round() as i64,
+            (p.z as f64 * 100_000.0).round() as i64,
+        ]
+    };
 
-        let normal = (pb - pa).cross(pc - pa).normalize_or_zero();
-        let base = vertices.len() as u32;
+    let mut normals = HashMap::<[i64; 3], glam::Vec3>::new();
 
-        vertices.push(OrbitalVertex{
-            position: pa.to_array(),
-            normal: normal.to_array(),
-        });
-        vertices.push(OrbitalVertex{
-            position: pb.to_array(),
-            normal: normal.to_array(),
-        });
-        vertices.push(OrbitalVertex{
-            position: pc.to_array(),
-            normal: normal.to_array(),
-        });
-        
-        indices.extend_from_slice(&[
-            base,
-            base + 1,
-            base + 2,
-        ]);
+    for tri in &mesh.tris {
+        let a = positions[tri[0]];
+        let b = positions[tri[1]];
+        let c = positions[tri[2]];
+
+        // Unnormalized cross product weights the contribution by area.
+        let normal = (b - a).cross(c - a);
+
+        for &index in tri {
+            *normals.entry(key(positions[index])).or_default() += normal;
+        }
     }
+
+    let vertices = positions
+        .iter()
+        .map(|&position| {
+            let normal = normals
+                .get(&key(position))
+                .copied()
+                .unwrap_or(glam::Vec3::ZERO)
+                .normalize_or_zero();
+
+            OrbitalVertex {
+                position: position.to_array(),
+                normal: normal.to_array(),
+            }
+        })
+        .collect();
+
+    let indices = mesh.tris
+        .iter()
+        .flat_map(|tri| tri.iter().map(|&i| i as u32))
+        .collect();
+
     (vertices, indices)
 }
 

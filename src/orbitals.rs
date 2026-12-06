@@ -319,7 +319,7 @@ pub fn calculate_orbital_surface(
         molecule,
         frame,
         orbital_idx,
-        30, 30, 30, 3.)?;
+        40, 40, 40, 3.)?;
     let max_abs = field
         .values
         .iter()
