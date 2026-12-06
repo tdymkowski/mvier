@@ -5,10 +5,10 @@ use crate::io::Molecule;
 pub fn get_symmetry(
     molecule: &Molecule,
     frame: usize,
-    ) -> Result<(), String>{
+    ) -> Result<String, String>{
     let (moments, axes) = principal_axes(molecule, frame)?;
     let rotor = characterize_moments(moments);
-    Ok(())
+    rotor
 }
 
 
@@ -32,7 +32,7 @@ fn characterize_moments(mut moments: [f64; 3]) -> Result<String, String>{
         return Err("Negative principal moment of inertia".into());
     }
 
-    let rotor = if close(a, 0.0) && close(a, c){
+    let rotor = if close(a, 0.0) && close(b, c){
         "Linear"
     } else if close(a, c){
         "Spherical top"

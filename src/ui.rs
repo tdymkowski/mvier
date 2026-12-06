@@ -110,7 +110,18 @@ pub fn side_panel(ctx: &egui::Context, state: &mut AppState){
         .default_width(220.)
         .show(ctx, |ui|{
             ui.heading("Molecule");
-
+            if let Some(molecule) = state.molecule.as_deref(){
+                match crate::symmetry::get_symmetry(molecule, state.current_frame){
+                    Ok(rotor) => {
+                        ui.label(format!("Rotor: {rotor}"));
+                    }
+                    Err(error) => {
+                        ui.label(format!("Rotor unavailable: {error}"));
+                    }
+                }
+            } else {
+                ui.label("Rotor: -");
+            }
             ui.separator();
 
             ui.checkbox(&mut state.show_atoms, "Atoms");
