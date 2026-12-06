@@ -162,6 +162,8 @@ fn main() {
                         // build UI
                         egui_renderer.run(&window, |ctx| {
                             render_rect = ui::draw(ctx, &mut app_state);
+
+                            renderer.draw_orientation_gizmo(ctx, render_rect, &camera);
                         });
                         let scale_factor = window.scale_factor() as f32;
                         let left = (render_rect.left() * scale_factor) as u32;

@@ -136,6 +136,9 @@ pub struct AtomInstance {
 
 glium::implement_vertex!(AtomInstance, offset, radius, color);
 
+
+
+
 fn generate_sphere_mesh(
     stacks: usize,
     slices: usize,
@@ -359,6 +362,64 @@ impl Renderer {
 
     }
 
+    pub fn draw_orientation_gizmo(
+        &self,
+        ctx: &egui::Context,
+        viewport: egui::Rect,
+        camera: &Camera,
+    ){
+        if viewport.width() < 128. || viewport.height() < 128.{
+            return;
+        }
+
+        let origin = viewport.left_bottom() + egui::vec2(64., -64.);
+        let length = 40.;
+
+        let painter = ctx
+            .layer_painter(
+                egui::LayerId::new(
+                    egui::Order::Background,
+                    egui::Id::new("orientation_gizmo"),
+                )
+            )
+            .with_clip_rect(viewport);
+        let view = camera.view_matrix();
+
+        let mut axes = [
+            ("X", glam::Vec3::X, egui::Color32::from_rgb(240, 80, 80)),
+            ("Y", glam::Vec3::Y, egui::Color32::from_rgb(90, 210, 110)),
+            ("Z", glam::Vec3::Z, egui::Color32::from_rgb(90, 150, 250)),
+        ]
+            .map(
+                |(label, direction, color)| {
+                    let direction = view.transform_vector3(direction);
+
+                    let endpoint = origin + egui::vec2(direction.x, -direction.y) * length;
+
+                    (label, endpoint, direction.z, color)
+        }
+            );
+
+        axes.sort_by(|a, b| a.2.total_cmp(&b.2));
+
+        painter.circle_filled(origin, 56., egui::Color32::from_black_alpha(70));
+
+        for &(_, endpoint, _, color) in &axes{
+            painter.line_segment([origin, endpoint], egui::Stroke::new(2.5, color));
+        }
+
+        for &(label, endpoint, _, color) in &axes{
+            painter.circle_filled(endpoint, 10., color);
+            painter.text(
+                endpoint,
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(13.0),
+                egui::Color32::BLACK,
+            );
+        }
+    }
+
     /// Renders a scene into an off-screen texture and returns top-to-bottom RGBA pixels.
     pub fn render_gif_frame(
         &self,
@@ -451,7 +512,7 @@ fn atom_style(element: &str) -> (f32, [f32; 3]){
         "C" => (1.2, [0.2, 0.2, 0.2]),
         "O" => (1.2, [0.9, 0.1, 0.1]),
         "N" => (1.2, [0.1, 0.9, 0.1]),
-        "Pt" => (3.5, [1., 0.75, 0.75]),
+        "Pt" => (1.9, [1., 0.75, 0.75]),
         _ => (1.35, [0.7, 0.7, 0.7]),
     }
 }
@@ -509,3 +570,21 @@ fn mesh_to_glium(
     (vertices, indices)
 }
 
+
+#[derive(Copy, Clone)]
+pub struct Axis {
+    origin: [f32; 3],
+    direction: [f32; 3],
+    length: f32,
+    radius: f32,
+    color: [f32; 3],
+}
+
+glium::implement_vertex!(
+    Axis,
+    origin,
+    direction,
+    length,
+    radius,
+    color
+);
